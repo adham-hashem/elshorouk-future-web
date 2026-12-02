@@ -24,7 +24,7 @@
 ### 1) Supabase
 1. أنشئ مشروعًا على [supabase.com](https://supabase.com).
 2. افتح **SQL Editor** والصق محتوى الملف [`supabase/schema.sql`](supabase/schema.sql) ثم Run.
-3. من **Project Settings → API** انسخ: `Project URL` و `anon public key` و `service_role key`.
+3. من **Project Settings → API** انسخ: `Project URL` و **Publishable key** (`sb_publishable_…`) و **Secret key** (`sb_secret_…`) من تبويب *API Keys*.
 4. من **Authentication → Sign In / Providers**: أوقف **Allow new users to sign up** (الحسابات يتم إنشاؤها من لوحة التحكم فقط).
 5. من **Authentication → URL Configuration**: ضع `Site URL` = رابط موقعك على Vercel.
 
@@ -38,7 +38,7 @@
 ### 3) Vercel
 1. ارفع المجلد على GitHub ثم **Import** في Vercel (Framework: Next.js).
 2. أضف متغيرات البيئة من [`.env.example`](.env.example):
-   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `SETUP_SECRET`.
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `NEXT_PUBLIC_SITE_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `SETUP_SECRET`.
 3. Deploy.
 
 ### 4) أول مدير
@@ -60,6 +60,6 @@ npm run dev
 ```
 
 ## ملاحظات تقنية
-- كل البيانات الخاصة تُقرأ وتُكتب من السيرفر فقط بعد التحقق من صلاحية المستخدم؛ مفتاح `anon` لا يقرأ إلا محتوى الموقع العام (RLS مفعّل على كل الجداول).
+- كل البيانات الخاصة تُقرأ وتُكتب من السيرفر فقط بعد التحقق من صلاحية المستخدم؛ المفتاح Publishable لا يقرأ إلا محتوى الموقع العام (RLS مفعّل على كل الجداول).
 - مستندات الطلاب في Bucket خاص (`documents`) وتُعرض بروابط مؤقتة، والصور تُضغط في المتصفح قبل الرفع.
 - عمليات السداد وإلغاء الإيصالات تتم داخل دوال SQL (atomic) لضمان صحة الأرصدة.

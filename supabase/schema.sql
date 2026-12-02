@@ -455,7 +455,7 @@ grant execute on function public.void_payment(uuid, uuid, text) to service_role;
 -- ---------------------------------------------------------------------
 -- Row Level Security
 -- All private data is read/written only by the server (service role key)
--- after the app checks the user's role & permissions. The anon key can only
+-- after the app checks the user's role & permissions. The publishable key can only
 -- read published website content.
 -- ---------------------------------------------------------------------
 alter table public.settings        enable row level security;
