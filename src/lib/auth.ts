@@ -11,11 +11,18 @@ export type Profile = {
   email: string | null;
   phone: string | null;
   role: Role;
+  role_id: string | null;
   active: boolean;
   student_id: string | null;
 };
 
-export type Session = { user: { id: string; email?: string }; profile: Profile; perms: Set<Permission> };
+export type Session = {
+  user: { id: string; email?: string };
+  profile: Profile;
+  perms: Set<Permission>;
+  /** Name of the custom role (null for built-in roles). */
+  roleName: { name_ar: string; name_en: string | null } | null;
+};
 
 export const getSession = cache(async (): Promise<Session | null> => {
   const supabase = await createClient();
@@ -25,7 +32,18 @@ export const getSession = cache(async (): Promise<Session | null> => {
   if (!profile || !(profile as Profile).active) return null;
   const settings = await getSettings();
   const p = profile as Profile;
-  return { user: { id: data.user.id, email: data.user.email }, profile: p, perms: permissionsFor(p.role, settings.permissions) };
+  type CR = { name_ar: string; name_en: string | null; permissions: string[] };
+  let cr = null as CR | null;
+  if (p.role === "custom" && p.role_id) {
+    const { data: row } = await admin().from("custom_roles").select("name_ar,name_en,permissions").eq("id", p.role_id).maybeSingle();
+    cr = (row as CR | null) ?? null;
+  }
+  return {
+    user: { id: data.user.id, email: data.user.email },
+    profile: p,
+    perms: permissionsFor(p.role, settings.permissions, cr?.permissions),
+    roleName: cr ? { name_ar: cr.name_ar, name_en: cr.name_en } : null,
+  };
 });
 
 /** For pages: redirect away when not allowed. */

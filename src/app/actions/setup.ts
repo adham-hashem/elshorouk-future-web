@@ -201,6 +201,55 @@ export async function deleteField(id: string) {
   });
 }
 
+// ------------------------------------------------------------------ custom roles (admin only)
+import { PERMISSIONS } from "@/lib/permissions";
+
+export async function saveRole(fd: FormData) {
+  return run(async () => {
+    const s = await assertPerm("users.manage");
+    if (s.profile.role !== "admin") fail("c.not_allowed");
+    const id = str(fd.get("id"));
+    const name_ar = String(fd.get("name_ar") || "").trim();
+    if (!name_ar) fail("c.required");
+    const perms = fd.getAll("permissions").map(String).filter((p) => (PERMISSIONS as readonly string[]).includes(p));
+    const row = { name_ar, name_en: str(fd.get("name_en")), permissions: perms };
+    const db = admin();
+    const { error } = id ? await db.from("custom_roles").update(row as never).eq("id", id) : await db.from("custom_roles").insert(row as never);
+    if (error) throw error;
+    await logActivity(s, id ? "role.updated" : "role.created", { entity: "role", entityId: id ?? undefined, details: { name_ar, permissions: perms } });
+  });
+}
+
+export async function deleteRole(id: string) {
+  return run(async () => {
+    const s = await assertPerm("users.manage");
+    if (s.profile.role !== "admin") fail("c.not_allowed");
+    const db = admin();
+    const { count } = await db.from("profiles").select("id", { count: "exact", head: true }).eq("role_id", id);
+    if (count) fail("u.role_in_use");
+    const { error } = await db.from("custom_roles").delete().eq("id", id);
+    if (error) throw error;
+    await logActivity(s, "role.deleted", { entity: "role", entityId: id });
+  });
+}
+
+/**
+ * Parse the role field: "admin" | "student_affairs" | "accountant" | "custom:<uuid>".
+ * Non-admins may only grant a custom role whose permissions they already hold (no escalation).
+ */
+async function parseRole(raw: string | null, actor: { profile: { role: string }; perms: Set<string> }) {
+  if (!raw) return null;
+  if (["admin", "student_affairs", "accountant"].includes(raw)) return { role: raw as Role, role_id: null as string | null };
+  if (raw.startsWith("custom:")) {
+    const rid = raw.slice(7);
+    const { data } = await admin().from("custom_roles").select("permissions").eq("id", rid).maybeSingle();
+    if (!data) fail("c.error");
+    if (actor.profile.role !== "admin" && !((data as any).permissions as string[]).every((p) => actor.perms.has(p))) fail("c.not_allowed");
+    return { role: "custom" as Role, role_id: rid };
+  }
+  fail("c.required");
+}
+
 // ------------------------------------------------------------------ users
 export async function createUser(fd: FormData) {
   return run(async () => {
@@ -208,8 +257,9 @@ export async function createUser(fd: FormData) {
     const db = admin();
     const email = String(fd.get("email") || "").trim().toLowerCase();
     const full_name = String(fd.get("full_name") || "").trim();
-    const role = String(fd.get("role")) as Role;
-    if (!["admin", "student_affairs", "accountant"].includes(role) || !email || !full_name) fail("c.required");
+    const parsed = await parseRole(str(fd.get("role")), s);
+    if (!parsed || !email || !full_name) fail("c.required");
+    const role = parsed.role;
     if (role === "admin" && s.profile.role !== "admin") fail("c.not_allowed"); // only admins can mint admins
     let password = String(fd.get("password") || "");
     const generated = !password;
@@ -220,7 +270,7 @@ export async function createUser(fd: FormData) {
       if (/already/i.test(error.message)) fail("u.email_exists");
       throw error;
     }
-    const { error: e2 } = await db.from("profiles").insert({ id: data.user!.id, full_name, email, phone: str(fd.get("phone")), role } as never);
+    const { error: e2 } = await db.from("profiles").insert({ id: data.user!.id, full_name, email, phone: str(fd.get("phone")), role, role_id: parsed.role_id } as never);
     if (e2) throw e2;
     const settings = await getSettings();
     await sendMail({
@@ -240,9 +290,10 @@ export async function updateUser(fd: FormData) {
   return run(async () => {
     const s = await assertPerm("users.manage");
     const id = String(fd.get("id"));
-    const role = str(fd.get("role")) as Role | null;
+    const parsed = await parseRole(str(fd.get("role")), s);
+    const role = parsed?.role ?? null;
     const active = fd.get("active") === "on";
-    if (id === s.user.id && (!active || role !== "admin")) fail("u.self");
+    if (id === s.user.id && (!active || (role !== null && role !== s.profile.role) || (parsed?.role_id ?? null) !== s.profile.role_id)) fail("u.self");
     const { data: cur } = await admin().from("profiles").select("role").eq("id", id).single();
     const curRole = (cur as any)?.role as Role | undefined;
     if (!curRole) fail("c.error");
@@ -250,7 +301,7 @@ export async function updateUser(fd: FormData) {
     // Non-admins can neither touch admin accounts nor promote anyone to admin.
     if (!isAdmin && (curRole === "admin" || role === "admin")) fail("c.not_allowed");
     const row: Record<string, unknown> = { full_name: String(fd.get("full_name") || "").trim(), phone: str(fd.get("phone")), active };
-    if (role && ["admin", "student_affairs", "accountant"].includes(role) && curRole !== "student") row.role = role;
+    if (parsed && curRole !== "student") { row.role = parsed.role; row.role_id = parsed.role_id; }
     const { error } = await admin().from("profiles").update(row as never).eq("id", id);
     if (error) throw error;
     await admin().auth.admin.updateUserById(id, { ban_duration: active ? "none" : "876000h" });

@@ -1,3 +1,4 @@
+import { roleLabel } from "@/lib/roles";
 import { requireStaff } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
 import { admin } from "@/lib/supabase/server";
@@ -40,7 +41,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <DashboardShell
       nav={all.filter((n) => n.show).map(({ show, ...n }) => n)}
-      user={{ name: s.profile.full_name || s.user.email || "", role: t(`role.${s.profile.role}`) }}
+      user={{ name: s.profile.full_name || s.user.email || "", role: roleLabel(s, t, locale) }}
       siteName={locale === "ar" ? settings.site.name_ar : settings.site.name_en}
       logo={settings.site.logo_url}
     >

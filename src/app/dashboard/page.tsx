@@ -1,3 +1,4 @@
+import { roleLabel } from "@/lib/roles";
 import Link from "next/link";
 import { Users, UserPlus, Wallet, AlertTriangle, FileCheck2, Inbox, TrendingUp, CalendarCheck } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
@@ -40,7 +41,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       {sp.denied && <div className="card p-4 border-rose-300 bg-rose-500/10 text-rose-600 font-bold">{t("c.not_allowed")}</div>}
       <PageHeader
         title={`${t("c.welcome")}، ${s.profile.full_name}`}
-        subtitle={t(`role.${s.profile.role}`)}
+        subtitle={roleLabel(s, t, locale)}
         actions={
           s.perms.has("students.create") ? (
             <Link href="/dashboard/students/new" className="btn-primary"><UserPlus className="size-4" />{t("s.new")}</Link>

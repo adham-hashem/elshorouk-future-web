@@ -15,9 +15,15 @@ type Payload ={ title_ar: string; title_en: string; body_ar?: string; body_en?: 
 export async function notifyPerm(perm: Permission | null, p: Payload, exceptUserId?: string) {
   const db = admin();
   const settings = await getSettings();
-  const { data } = await db.from("profiles").select("id,email,role").eq("active", true).neq("role", "student");
-  const targets = ((data ?? []) as { id: string; email: string | null; role: Role }[]).filter(
-    (u) => u.id !== exceptUserId && (perm === null ? u.role === "admin" : permissionsFor(u.role, settings.permissions).has(perm)),
+  const [{ data }, { data: crs }] = await Promise.all([
+    db.from("profiles").select("id,email,role,role_id").eq("active", true).neq("role", "student"),
+    db.from("custom_roles").select("id,permissions"),
+  ]);
+  const customPerms = new Map(((crs ?? []) as { id: string; permissions: string[] }[]).map((r) => [r.id, r.permissions]));
+  const targets = ((data ?? []) as { id: string; email: string | null; role: Role; role_id: string | null }[]).filter(
+    (u) =>
+      u.id !== exceptUserId &&
+      (perm === null ? u.role === "admin" : permissionsFor(u.role, settings.permissions, u.role_id ? customPerms.get(u.role_id) : null).has(perm)),
   );
   if (!targets.length) return;
   await db.from("notifications").insert(targets.map((u) => ({ user_id: u.id, ...p })) as never);

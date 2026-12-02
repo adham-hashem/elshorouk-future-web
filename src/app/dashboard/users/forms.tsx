@@ -3,16 +3,19 @@ import { useState } from "react";
 import { Pencil, Plus, ShieldCheck } from "lucide-react";
 import { ActionForm, Field, Modal, SubmitButton, Toggle } from "@/components/ui";
 import { useI18n, useToast } from "@/components/providers";
-import { createUser, updateUser } from "@/app/actions/setup";
+import { createUser, updateUser, saveRole } from "@/app/actions/setup";
 import { saveSettings } from "@/app/actions/settings";
 import { PERMISSIONS, type PermissionMatrix } from "@/lib/permissions";
 import { useRouter } from "next/navigation";
 
 const STAFF = ["admin", "student_affairs", "accountant"];
 
-export function UserForm({ user, isAdmin = false }: { user?: any; isAdmin?: boolean }) {
-  const { t } = useI18n();
+type CustomRole = { id: string; name_ar: string; name_en: string | null; permissions: string[] };
+
+export function UserForm({ user, isAdmin = false, customRoles = [] }: { user?: any; isAdmin?: boolean; customRoles?: CustomRole[] }) {
+  const { t, locale } = useI18n();
   const roles = isAdmin ? STAFF : STAFF.filter((r) => r !== "admin");
+  const current = user?.role === "custom" ? `custom:${user.role_id}` : user?.role ?? "student_affairs";
   return (
     <Modal
       title={user ? user.full_name : t("u.new")}
@@ -26,8 +29,9 @@ export function UserForm({ user, isAdmin = false }: { user?: any; isAdmin?: bool
           {!user && <Field label={t("c.email")}><input name="email" type="email" required className="input" dir="ltr" /></Field>}
           {user?.role !== "student" && (
             <Field label={t("u.role")}>
-              <select name="role" defaultValue={user?.role ?? "student_affairs"} className="input">
+              <select name="role" defaultValue={current} className="input">
                 {roles.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
+                {customRoles.map((r) => <option key={r.id} value={`custom:${r.id}`}>{(locale === "en" && r.name_en) || r.name_ar}</option>)}
               </select>
             </Field>
           )}
@@ -37,6 +41,36 @@ export function UserForm({ user, isAdmin = false }: { user?: any; isAdmin?: bool
             </Field>
           )}
           {user && <div className="sm:col-span-2"><Toggle name="active" defaultChecked={user.active} label={t("c.active")} /></div>}
+          <SubmitButton className="sm:col-span-2">{t("c.save")}</SubmitButton>
+        </ActionForm>
+      )}
+    </Modal>
+  );
+}
+
+export function RoleForm({ role }: { role?: CustomRole }) {
+  const { t } = useI18n();
+  return (
+    <Modal
+      title={role ? role.name_ar : t("u.new_role")}
+      trigger={(o) => role ? <button className="btn-ghost btn-sm" onClick={o}><Pencil className="size-4" /></button> : <button className="btn-primary" onClick={o}><Plus className="size-4" />{t("u.new_role")}</button>}
+    >
+      {(close) => (
+        <ActionForm action={saveRole} onSuccess={close} className="grid sm:grid-cols-2 gap-4">
+          {role && <input type="hidden" name="id" value={role.id} />}
+          <Field label={t("u.role_name_ar")}><input name="name_ar" defaultValue={role?.name_ar} required className="input" /></Field>
+          <Field label={t("u.role_name_en")}><input name="name_en" defaultValue={role?.name_en ?? ""} className="input" dir="ltr" /></Field>
+          <div className="sm:col-span-2">
+            <p className="label">{t("u.role_perms")}</p>
+            <div className="grid sm:grid-cols-2 gap-2 mt-1">
+              {PERMISSIONS.map((p) => (
+                <label key={p} className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" name="permissions" value={p} defaultChecked={role?.permissions.includes(p)} className="size-4" />
+                  {t(`perm.${p}`)}
+                </label>
+              ))}
+            </div>
+          </div>
           <SubmitButton className="sm:col-span-2">{t("c.save")}</SubmitButton>
         </ActionForm>
       )}

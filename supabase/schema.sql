@@ -151,13 +151,22 @@ create index if not exists students_intake_idx on public.students (intake_id);
 -- ---------------------------------------------------------------------
 -- Staff / user profiles
 -- ---------------------------------------------------------------------
+create table if not exists public.custom_roles (
+  id          uuid primary key default gen_random_uuid(),
+  name_ar     text not null,
+  name_en     text,
+  permissions text[] not null default '{}',
+  created_at  timestamptz not null default now()
+);
+
 create table if not exists public.profiles (
   id         uuid primary key references auth.users(id) on delete cascade,
   full_name  text not null default '',
   email      text,
   phone      text,
   role       text not null default 'student'
-             check (role in ('admin','student_affairs','accountant','student')),
+             check (role in ('admin','student_affairs','accountant','student','custom')),
+  role_id    uuid references public.custom_roles(id) on delete restrict,
   active     boolean not null default true,
   student_id uuid references public.students(id) on delete set null,
   created_at timestamptz not null default now()
@@ -487,6 +496,7 @@ grant execute on function public.void_payment(uuid, uuid, text) to service_role;
 -- read published website content.
 -- ---------------------------------------------------------------------
 alter table public.settings        enable row level security;
+alter table public.custom_roles    enable row level security;
 alter table public.pages           enable row level security;
 alter table public.academic_years  enable row level security;
 alter table public.intakes         enable row level security;
@@ -545,3 +555,7 @@ values
  ('information-technology', 'تكنولوجيا المعلومات', 'Information Technology',
   'برمجة، شبكات، دعم فني وتطبيقات الحاسب.', 'Programming, networking, technical support and computer applications.', 'Cpu', 2)
 on conflict (slug) do nothing;
+
+-- constraint: a custom role must reference custom_roles
+alter table public.profiles drop constraint if exists profiles_custom_role_ck;
+alter table public.profiles add constraint profiles_custom_role_ck check (role <> 'custom' or role_id is not null);
