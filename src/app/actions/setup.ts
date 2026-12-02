@@ -210,6 +210,7 @@ export async function createUser(fd: FormData) {
     const full_name = String(fd.get("full_name") || "").trim();
     const role = String(fd.get("role")) as Role;
     if (!["admin", "student_affairs", "accountant"].includes(role) || !email || !full_name) fail("c.required");
+    if (role === "admin" && s.profile.role !== "admin") fail("c.not_allowed"); // only admins can mint admins
     let password = String(fd.get("password") || "");
     const generated = !password;
     if (generated) password = randomBytes(6).toString("base64url") + "7b";
@@ -242,11 +243,14 @@ export async function updateUser(fd: FormData) {
     const role = str(fd.get("role")) as Role | null;
     const active = fd.get("active") === "on";
     if (id === s.user.id && (!active || role !== "admin")) fail("u.self");
+    const { data: cur } = await admin().from("profiles").select("role").eq("id", id).single();
+    const curRole = (cur as any)?.role as Role | undefined;
+    if (!curRole) fail("c.error");
+    const isAdmin = s.profile.role === "admin";
+    // Non-admins can neither touch admin accounts nor promote anyone to admin.
+    if (!isAdmin && (curRole === "admin" || role === "admin")) fail("c.not_allowed");
     const row: Record<string, unknown> = { full_name: String(fd.get("full_name") || "").trim(), phone: str(fd.get("phone")), active };
-    if (role && ["admin", "student_affairs", "accountant"].includes(role)) {
-      const { data: cur } = await admin().from("profiles").select("role").eq("id", id).single();
-      if ((cur as any)?.role !== "student") row.role = role;
-    }
+    if (role && ["admin", "student_affairs", "accountant"].includes(role) && curRole !== "student") row.role = role;
     const { error } = await admin().from("profiles").update(row as never).eq("id", id);
     if (error) throw error;
     await admin().auth.admin.updateUserById(id, { ban_duration: active ? "none" : "876000h" });
@@ -259,6 +263,8 @@ export async function deleteUser(id: string) {
     const s = await assertPerm("users.manage");
     if (id === s.user.id) fail("u.self");
     const db = admin();
+    const { data: target } = await db.from("profiles").select("role").eq("id", id).maybeSingle();
+    if ((target as any)?.role === "admin" && s.profile.role !== "admin") fail("c.not_allowed");
     await db.from("students").update({ user_id: null } as never).eq("user_id", id);
     const { error } = await db.auth.admin.deleteUser(id);
     if (error) throw error;
@@ -268,7 +274,9 @@ export async function deleteUser(id: string) {
 
 export async function sendUserReset(email: string) {
   return run(async () => {
-    await assertPerm("users.manage");
+    const s = await assertPerm("users.manage");
+    const { data: target } = await admin().from("profiles").select("role").eq("email", email).maybeSingle();
+    if ((target as any)?.role === "admin" && s.profile.role !== "admin") fail("c.not_allowed");
     await sendResetLink(email);
   }, "u.reset_sent");
 }

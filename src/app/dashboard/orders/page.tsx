@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Pagination } from "@/components/pagination";
 import { Ban, Receipt } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
@@ -10,23 +12,26 @@ import { ActionButton } from "@/components/ui";
 import { ConfirmOrderButton } from "@/components/finance-forms";
 import { cancelOrder } from "@/app/actions/finance";
 
-export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
+const SIZE = 30;
+
+export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; page?: string }> }) {
   const s = await requireStaff();
-  if (!(s.perms.has("finance.view") || s.perms.has("payments.confirm") || s.perms.has("orders.create"))) return null;
+  if (!(s.perms.has("finance.view") || s.perms.has("payments.confirm") || s.perms.has("orders.create"))) redirect("/dashboard");
   const { t, locale, settings } = await getI18n();
   const sp = await searchParams;
   const status = sp.status ?? "pending";
   const cur = locale === "ar" ? settings.site.currency_ar : settings.site.currency_en;
   const db = admin();
+  const page = Math.max(1, Number(sp.page) || 1);
 
-  let q = db.from("payment_orders").select("*, students!inner(id,full_name_ar,full_name_en,code,phone)").order("created_at", { ascending: false }).limit(200);
+  let q = db.from("payment_orders").select("*, students!inner(id,full_name_ar,full_name_en,code,phone)", { count: "exact" }).order("created_at", { ascending: false }).range((page - 1) * SIZE, page * SIZE - 1);
   if (status !== "all") q = q.eq("status", status);
   if (sp.q) {
-    const term = sp.q.trim().replace(/[%,()]/g, "");
+    const term = sp.q.trim().replace(/[%,()\_]/g, "");
     if (/^\d+$/.test(term)) q = q.eq("number", Number(term));
     else q = q.or(`full_name_ar.ilike.%${term}%,code.ilike.%${term}%`, { referencedTable: "students" });
   }
-  const { data: orders } = await q;
+  const { data: orders, count } = await q;
   const ids = new Set<string>();
   for (const o of (orders ?? []) as any[]) [o.created_by, o.confirmed_by].forEach((x) => x && ids.add(x));
   const { data: people } = ids.size ? await db.from("profiles").select("id,full_name").in("id", [...ids]) : { data: [] };
@@ -35,7 +40,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
   return (
     <div>
-      <PageHeader title={t("d.orders")} subtitle={`${orders?.length ?? 0} · ${money(total, locale, cur)}`} />
+      <PageHeader title={t("d.orders")} subtitle={`${count ?? 0} · ${t("c.page")}: ${money(total, locale, cur)}`} />
       <div className="flex flex-wrap gap-3 items-center mb-5 no-print">
         <div className="flex gap-1 card p-1.5">
           {["pending", "paid", "cancelled", "all"].map((x) => (
@@ -87,6 +92,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           </table>
         </div>
         {!orders?.length && <p className="py-14 text-center text-muted">{t("f.no_orders")}</p>}
+        <Pagination page={page} total={count ?? 0} size={SIZE} params={{ status, q: sp.q }} t={t} />
       </div>
     </div>
   );

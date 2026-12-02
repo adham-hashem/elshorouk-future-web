@@ -23,16 +23,19 @@ export default async function StudentProfile({ params, searchParams }: Props) {
   const cur = locale === "ar" ? settings.site.currency_ar : settings.site.currency_en;
   const db = admin();
   const fin = s.perms.has("finance.view") || s.perms.has("payments.confirm");
+  const canOrders = fin || s.perms.has("orders.create");
+  const canActivity = s.perms.has("activity.view");
+  const none = Promise.resolve({ data: [] as any[] });
 
   const [{ data: st }, { data: bal }, { data: enrollments }, { data: inst }, { data: orders }, { data: payments }, { data: activity }, opts, { data: prices }] =
     await Promise.all([
       db.from("students").select("*, intakes(name_ar,name_en,academic_years(name))").eq("id", id).maybeSingle(),
-      db.from("student_balances").select("*").eq("student_id", id).maybeSingle(),
+      fin ? db.from("student_balances").select("*").eq("student_id", id).maybeSingle() : Promise.resolve({ data: null }),
       db.from("enrollments").select("*, programs(name_ar,name_en), intakes(name_ar,name_en,academic_years(name))").eq("student_id", id).order("created_at"),
-      db.from("installments").select("*").eq("student_id", id).order("kind", { ascending: false }).order("due_date", { nullsFirst: false }).order("seq"),
-      db.from("payment_orders").select("*").eq("student_id", id).order("created_at", { ascending: false }),
-      db.from("payments").select("*").eq("student_id", id).order("received_at", { ascending: false }),
-      db.from("activity_log").select("*").eq("student_id", id).order("created_at", { ascending: false }).limit(100),
+      canOrders ? db.from("installments").select("*").eq("student_id", id).order("kind", { ascending: false }).order("due_date", { nullsFirst: false }).order("seq") : none,
+      canOrders ? db.from("payment_orders").select("*").eq("student_id", id).order("created_at", { ascending: false }) : none,
+      fin ? db.from("payments").select("*").eq("student_id", id).order("received_at", { ascending: false }) : none,
+      canActivity ? db.from("activity_log").select("*").eq("student_id", id).order("created_at", { ascending: false }).limit(100) : none,
       filterOptions(),
       db.from("program_prices").select("*"),
     ]);
@@ -62,8 +65,8 @@ export default async function StudentProfile({ params, searchParams }: Props) {
     { k: "info", l: t("s.tab_info"), show: true },
     { k: "programs", l: `${t("s.tab_programs")} (${(enrollments ?? []).filter((e: any) => e.status !== "cancelled").length})`, show: true },
     { k: "finance", l: t("s.tab_finance"), show: fin },
-    { k: "orders", l: `${t("s.tab_orders")} (${(orders ?? []).filter((o: any) => o.status === "pending").length})`, show: fin || s.perms.has("orders.create") },
-    { k: "activity", l: t("s.tab_activity"), show: true },
+    { k: "orders", l: `${t("s.tab_orders")} (${(orders ?? []).filter((o: any) => o.status === "pending").length})`, show: canOrders },
+    { k: "activity", l: t("s.tab_activity"), show: canActivity },
   ].filter((x) => x.show);
 
   const Row = ({ k, v, ltr }: { k: string; v: React.ReactNode; ltr?: boolean }) => (
@@ -343,7 +346,7 @@ export default async function StudentProfile({ params, searchParams }: Props) {
         </div>
       )}
 
-      {tab === "orders" && (
+      {tab === "orders" && canOrders && (
         <div className="card overflow-hidden">
           <div className="flex items-center justify-between p-4">
             <h2 className="font-black">{t("s.tab_orders")}</h2>
@@ -383,7 +386,7 @@ export default async function StudentProfile({ params, searchParams }: Props) {
         </div>
       )}
 
-      {tab === "activity" && (
+      {tab === "activity" && canActivity && (
         <div className="card p-5">
           <ol className="relative border-s-2 border-border ms-3 space-y-5">
             {((activity ?? []) as any[]).map((a) => (

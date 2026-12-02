@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
-import { searchStudents, filterOptions } from "@/lib/students-query";
+import { searchAllStudents, filterOptions } from "@/lib/students-query";
 import { ageFrom, pick } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +17,8 @@ export async function GET(req: NextRequest) {
   const { t, locale } = await getI18n();
   const f = Object.fromEntries(req.nextUrl.searchParams.entries());
   delete (f as any).page;
-  const [{ students }, opts] = await Promise.all([searchStudents(f, 10000), filterOptions()]);
   const fin = s.perms.has("finance.view");
+  const [students, opts] = await Promise.all([searchAllStudents(f, fin), filterOptions()]);
   const fields = opts.fields;
 
   const head = [

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Pagination } from "@/components/pagination";
 import { Receipt, Filter } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
@@ -7,25 +9,27 @@ import { fmtDate, money } from "@/lib/utils";
 import { PageHeader } from "@/components/dashboard-shell";
 import { StatusBadge } from "@/components/badges";
 
-type SP = { from?: string; to?: string; method?: string; q?: string };
+type SP = { from?: string; to?: string; method?: string; q?: string; page?: string };
+const SIZE = 30;
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const s = await requireStaff();
-  if (!(s.perms.has("finance.view") || s.perms.has("payments.confirm"))) return null;
+  if (!(s.perms.has("finance.view") || s.perms.has("payments.confirm"))) redirect("/dashboard");
   const { t, locale, settings } = await getI18n();
   const f = await searchParams;
   const cur = locale === "ar" ? settings.site.currency_ar : settings.site.currency_en;
   const db = admin();
-  let q = db.from("payments").select("*, students!inner(id,full_name_ar,full_name_en,code)").order("received_at", { ascending: false }).limit(300);
+  const page = Math.max(1, Number(f.page) || 1);
+  let q = db.from("payments").select("*, students!inner(id,full_name_ar,full_name_en,code)", { count: "exact" }).order("received_at", { ascending: false }).range((page - 1) * SIZE, page * SIZE - 1);
   if (f.from) q = q.gte("received_at", f.from);
   if (f.to) q = q.lte("received_at", `${f.to}T23:59:59`);
   if (f.method) q = q.eq("method", f.method);
   if (f.q) {
-    const term = f.q.trim().replace(/[%,()]/g, "");
+    const term = f.q.trim().replace(/[%,()\_]/g, "");
     if (/^\d+$/.test(term)) q = q.eq("receipt_no", Number(term));
     else q = q.or(`full_name_ar.ilike.%${term}%,code.ilike.%${term}%`, { referencedTable: "students" });
   }
-  const { data } = await q;
+  const { data, count } = await q;
   const rows = (data ?? []) as any[];
   const ids = [...new Set(rows.map((r) => r.received_by).filter(Boolean))];
   const { data: people } = ids.length ? await db.from("profiles").select("id,full_name").in("id", ids) : { data: [] };
@@ -34,7 +38,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div>
-      <PageHeader title={t("d.payments")} subtitle={`${rows.length} · ${t("c.total")}: ${money(total, locale, cur)}`} />
+      <PageHeader title={t("d.payments")} subtitle={`${count ?? 0} · ${t("c.page")}: ${money(total, locale, cur)}`} />
       <form className="card p-4 mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end no-print">
         <div>
           <label className="label">{t("c.search")}</label>
@@ -77,6 +81,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           </table>
         </div>
         {rows.length === 0 && <p className="py-14 text-center text-muted">{t("f.no_payments")}</p>}
+        <Pagination page={page} total={count ?? 0} size={SIZE} params={{ q: f.q, from: f.from, to: f.to, method: f.method }} t={t} />
       </div>
     </div>
   );

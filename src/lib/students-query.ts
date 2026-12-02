@@ -8,10 +8,21 @@ export type StudentFilters = {
 
 export const PAGE_SIZE = 25;
 
-export async function searchStudents(f: StudentFilters, limit = PAGE_SIZE) {
-  const page = Math.max(1, Number(f.page) || 1);
+const FINANCE_FILTERS = ["inst", "inst_state", "pay"] as const;
+
+/** Escape LIKE wildcards so user input is matched literally. */
+const likeEscape = (q: string) => q.replace(/[\\%_]/g, (c) => "\\" + c);
+
+/**
+ * Paged student search. Finance filters and balances are only honoured when `finance` is true
+ * (callers pass the session's finance.view permission), so other roles never see money data.
+ */
+export async function searchStudents(f: StudentFilters, limit = PAGE_SIZE, finance = false, pageOverride?: number) {
+  if (!finance) for (const k of FINANCE_FILTERS) delete (f as any)[k];
+  const page = Math.max(1, pageOverride ?? (Number(f.page) || 1));
+  limit = Math.min(limit, 1000); // PostgREST caps responses at 1000 rows
   const { data, error } = await admin().rpc("search_students", {
-    p_q: f.q?.trim() || null,
+    p_q: f.q?.trim() ? likeEscape(f.q.trim().slice(0, 100)) : null,
     p_program: f.program || null,
     p_intake: f.intake || null,
     p_year: f.year || null,
@@ -34,7 +45,7 @@ export async function searchStudents(f: StudentFilters, limit = PAGE_SIZE) {
     const chunk = ids.slice(i, i + 150);
     const [{ data: st }, { data: bal }, { data: en }] = await Promise.all([
       db.from("students").select("*, intakes(name_ar,name_en)").in("id", chunk),
-      db.from("student_balances").select("*").in("student_id", chunk),
+      finance ? db.from("student_balances").select("*").in("student_id", chunk) : Promise.resolve({ data: [] as any[] }),
       db.from("enrollments").select("student_id,status,programs(name_ar,name_en)").in("student_id", chunk).neq("status", "cancelled"),
     ]);
     const bmap = new Map(((bal ?? []) as any[]).map((b) => [b.student_id, b]));
@@ -47,6 +58,17 @@ export async function searchStudents(f: StudentFilters, limit = PAGE_SIZE) {
   const order = new Map(ids.map((id, i) => [id, i]));
   all.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
   return { students: all, total, page };
+}
+
+/** Every matching student (for exports), fetched in ≤1000-row batches. */
+export async function searchAllStudents(f: StudentFilters, finance = false) {
+  const out: any[] = [];
+  for (let p = 1; p <= 200; p++) {
+    const r = await searchStudents({ ...f }, 1000, finance, p);
+    out.push(...r.students);
+    if (out.length >= r.total || !r.students.length) break;
+  }
+  return out;
 }
 
 export async function filterOptions() {

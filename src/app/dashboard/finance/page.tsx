@@ -2,11 +2,12 @@ import Link from "next/link";
 import { Download, Filter, X } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
-import { queryDues, type DuesFilters } from "@/lib/dues-query";
+import { queryDues, DUES_PAGE, type DuesFilters } from "@/lib/dues-query";
 import { filterOptions } from "@/lib/students-query";
 import { fmtDate, money, pick } from "@/lib/utils";
 import { PageHeader } from "@/components/dashboard-shell";
 import { StatusBadge } from "@/components/badges";
+import { Pagination } from "@/components/pagination";
 import { OrderButton } from "@/components/finance-forms";
 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<DuesFilters> }) {
@@ -14,16 +15,16 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const { t, locale, settings } = await getI18n();
   const f = await searchParams;
   const cur = locale === "ar" ? settings.site.currency_ar : settings.site.currency_en;
-  const [{ rows, totals }, opts] = await Promise.all([queryDues(f), filterOptions()]);
+  const [{ rows, totals, count, page }, opts] = await Promise.all([queryDues(f), filterOptions()]);
   const today = new Date().toISOString().slice(0, 10);
-  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][]).toString();
-  const active = Object.values(f).some(Boolean);
+  const qs = new URLSearchParams(Object.entries(f).filter(([k, v]) => v && k !== "page") as [string, string][]).toString();
+  const active = Object.entries(f).some(([k, v]) => k !== "page" && v);
 
   return (
     <div>
       <PageHeader
         title={t("d.finance")}
-        subtitle={`${rows.length} · ${t("c.total")} ${money(totals.amount, locale, cur)} · ${t("f.total_paid")} ${money(totals.paid, locale, cur)} · ${t("f.remaining")} ${money(totals.amount - totals.paid, locale, cur)}`}
+        subtitle={`${count} · ${t("c.total")} ${money(totals.amount, locale, cur)} · ${t("f.total_paid")} ${money(totals.paid, locale, cur)} · ${t("f.remaining")} ${money(totals.amount - totals.paid, locale, cur)}`}
         actions={<a href={`/dashboard/finance/export?${qs}`} className="btn-outline"><Download className="size-4" />{t("c.export")}</a>}
       />
       <form className="card p-4 mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 items-end no-print">
@@ -125,6 +126,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           </table>
         </div>
         {rows.length === 0 && <p className="py-14 text-center text-muted">{t("c.no_results")}</p>}
+        <Pagination page={page} total={count} size={DUES_PAGE} params={Object.fromEntries(Object.entries(f).filter(([k]) => k !== "page")) as Record<string, string>} t={t} />
       </div>
     </div>
   );

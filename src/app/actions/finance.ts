@@ -158,7 +158,7 @@ export async function createOrder(fd: FormData) {
     if (error) throw error;
     const { data: st } = await db.from("students").select("full_name_ar,code,email,user_id").eq("id", student_id).single();
     const stu = st as any;
-    await logActivity(s, "order.created", { entity: "order", entityId: (order as any).id, studentId: student_id, summary: `إذن دفع #${(order as any).number} بمبلغ ${fmt(amount)}`, details: { amount } });
+    await logActivity(s, "order.created", { entity: "order", entityId: (order as any).id, studentId: student_id, summary: `إذن دفع #${(order as any).number}`, details: { amount } });
     const body = `#${(order as any).number} — ${stu.full_name_ar} (${stu.code}) — ${fmt(amount)}`;
     await notifyPerm("payments.confirm", { ...titles("n.new_order"), body_ar: body, body_en: body, link: `/dashboard/orders?status=pending` }, s.user.id);
     await notifyUser(stu.user_id, { ...titles("n.new_order"), body_ar: body, body_en: body, link: "/portal" });
@@ -202,7 +202,7 @@ async function afterPayment(s: Awaited<ReturnType<typeof assertPerm>>, paymentId
   const pay = p as any;
   const stu = pay.students;
   const body = `${stu.full_name_ar} (${stu.code}) — ${fmt(Number(pay.amount))} — #${pay.receipt_no}`;
-  await logActivity(s, "payment.received", { entity: "payment", entityId: paymentId, studentId: pay.student_id, summary: `سداد ${fmt(Number(pay.amount))} إيصال #${pay.receipt_no}`, details: { amount: pay.amount } });
+  await logActivity(s, "payment.received", { entity: "payment", entityId: paymentId, studentId: pay.student_id, summary: `سداد إيصال #${pay.receipt_no}`, details: { amount: pay.amount } });
   // Notify admins (and the person who issued the order)
   await notifyPerm(null, { ...titles("n.paid"), body_ar: body, body_en: body, link: `/dashboard/payments/${paymentId}` }, s.user.id);
   if (orderCreator && orderCreator !== s.user.id) {

@@ -10,8 +10,9 @@ import { useRouter } from "next/navigation";
 
 const STAFF = ["admin", "student_affairs", "accountant"];
 
-export function UserForm({ user }: { user?: any }) {
+export function UserForm({ user, isAdmin = false }: { user?: any; isAdmin?: boolean }) {
   const { t } = useI18n();
+  const roles = isAdmin ? STAFF : STAFF.filter((r) => r !== "admin");
   return (
     <Modal
       title={user ? user.full_name : t("u.new")}
@@ -26,7 +27,7 @@ export function UserForm({ user }: { user?: any }) {
           {user?.role !== "student" && (
             <Field label={t("u.role")}>
               <select name="role" defaultValue={user?.role ?? "student_affairs"} className="input">
-                {STAFF.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
+                {roles.map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
               </select>
             </Field>
           )}

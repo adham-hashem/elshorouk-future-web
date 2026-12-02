@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
-import { queryDues } from "@/lib/dues-query";
+import { queryDuesAll } from "@/lib/dues-query";
 import { pick } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const s = await getSession();
   if (!s || !s.perms.has("finance.view")) return new NextResponse("Forbidden", { status: 403 });
   const { t, locale } = await getI18n();
-  const { rows } = await queryDues(Object.fromEntries(req.nextUrl.searchParams.entries()), 20000);
+  const rows = await queryDuesAll(Object.fromEntries(req.nextUrl.searchParams.entries()));
   const head = [t("s.code"), t("f.student"), t("s.phone"), t("s.guardian_phone"), t("f.installment"), t("e.program"), t("s.intake"), t("f.due_date"), t("c.amount"), t("f.paid_amount"), t("f.remaining"), t("c.status")];
   const data = rows.map((r) => [
     r.students.code, r.students.full_name_ar, r.students.phone, r.students.guardian_phone, pick(r, "name", locale),

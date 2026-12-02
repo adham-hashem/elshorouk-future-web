@@ -16,6 +16,8 @@ type Key = keyof AllSettings;
 export async function saveSettings(key: Key, json: string) {
   return run(async () => {
     const s = await assertPerm(key === "permissions" ? "users.manage" : "settings.manage");
+    // Editing what other roles may do is an admin-only power (prevents self-escalation).
+    if (key === "permissions" && s.profile.role !== "admin") fail("c.not_allowed");
     let value: any;
     try {
       value = JSON.parse(json);

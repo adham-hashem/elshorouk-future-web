@@ -11,9 +11,9 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const s = await requireStaff("students.view");
   const { t, locale, settings } = await getI18n();
   const f = await searchParams;
-  const [{ students, total, page }, opts] = await Promise.all([searchStudents(f), filterOptions()]);
-  const cur = locale === "ar" ? settings.site.currency_ar : settings.site.currency_en;
   const fin = s.perms.has("finance.view");
+  const [{ students, total, page }, opts] = await Promise.all([searchStudents(f, PAGE_SIZE, fin), filterOptions()]);
+  const cur = locale === "ar" ? settings.site.currency_ar : settings.site.currency_en;
   const listFields = opts.fields.filter((x) => x.show_in_list);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const qs = (extra: Record<string, string | number>) => {
