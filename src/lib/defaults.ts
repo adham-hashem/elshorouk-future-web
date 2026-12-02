@@ -52,7 +52,7 @@ export const DEFAULT_SETTINGS: AllSettings = {
     name_en: "El Shorouk Future Training Center",
     tagline_ar: "نصنع مستقبلك المهني بخطوات واثقة",
     tagline_en: "Building your professional future with confident steps",
-    logo_url: "",
+    logo_url: "/logo.svg",
     phone: "", phone2: "", whatsapp: "", email: "",
     address_ar: "", address_en: "",
     hours_ar: "السبت – الخميس: ٩ صباحًا – ٩ مساءً",

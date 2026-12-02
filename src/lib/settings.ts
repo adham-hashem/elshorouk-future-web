@@ -19,6 +19,7 @@ async function load(): Promise<AllSettings> {
     if (row.key === "home" || row.key === "nav") (out as any)[row.key] = row.value;
     else (out as any)[row.key] = { ...def, ...row.value };
   }
+  if (!out.site.logo_url) out.site.logo_url = DEFAULT_SETTINGS.site.logo_url; // never leave the site without a logo
   return out;
 }
 
