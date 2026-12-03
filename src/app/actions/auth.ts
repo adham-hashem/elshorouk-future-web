@@ -72,6 +72,9 @@ export async function setupAdmin(fd: FormData) {
   const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name } });
   if (error || !data.user) return { ok: false as const, error: error?.message ?? t("c.error") };
   const { error: e2 } = await db.from("profiles").insert({ id: data.user.id, full_name, email, role: "admin" } as never);
-  if (e2) return { ok: false as const, error: e2.message };
+  if (e2) {
+    await db.auth.admin.deleteUser(data.user.id); // roll back so the setup can simply be retried
+    return { ok: false as const, error: e2.message };
+  }
   return { ok: true as const, message: t("setup.done") };
 }
