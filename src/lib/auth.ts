@@ -24,22 +24,25 @@ export type Session = {
   roleName: { name_ar: string; name_en: string | null } | null;
 };
 
+type CR = { name_ar: string; name_en: string | null; permissions: string[] };
+
 export const getSession = cache(async (): Promise<Session | null> => {
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) return null;
-  const { data: profile } = await admin().from("profiles").select("*").eq("id", data.user.id).maybeSingle();
+  // getClaims() verifies the JWT locally (asymmetric signing keys, JWKS cached) — no Auth
+  // server round trip per request. Disabled accounts are still caught by `profile.active`.
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub) return null;
+  // One query for profile + custom role, in parallel with the (cached) settings.
+  const [{ data: profile }, settings] = await Promise.all([
+    admin().from("profiles").select("*, custom_roles(name_ar,name_en,permissions)").eq("id", claims.sub).maybeSingle(),
+    getSettings(),
+  ]);
   if (!profile || !(profile as Profile).active) return null;
-  const settings = await getSettings();
-  const p = profile as Profile;
-  type CR = { name_ar: string; name_en: string | null; permissions: string[] };
-  let cr = null as CR | null;
-  if (p.role === "custom" && p.role_id) {
-    const { data: row } = await admin().from("custom_roles").select("name_ar,name_en,permissions").eq("id", p.role_id).maybeSingle();
-    cr = (row as CR | null) ?? null;
-  }
+  const { custom_roles, ...p } = profile as Profile & { custom_roles: CR | null };
+  const cr = p.role === "custom" ? custom_roles : null;
   return {
-    user: { id: data.user.id, email: data.user.email },
+    user: { id: claims.sub, email: (claims.email as string | undefined) ?? undefined },
     profile: p,
     perms: permissionsFor(p.role, settings.permissions, cr?.permissions),
     roleName: cr ? { name_ar: cr.name_ar, name_en: cr.name_en } : null,

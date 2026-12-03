@@ -19,11 +19,13 @@ export async function middleware(request: NextRequest) {
     },
   );
 
-  const { data } = await supabase.auth.getUser();
+  // Verifies the JWT locally (and refreshes it when expired) instead of calling the Auth server.
+  const { data } = await supabase.auth.getClaims();
+  const signedIn = !!data?.claims?.sub;
   const path = request.nextUrl.pathname;
   const isPrivate = path.startsWith("/dashboard") || path.startsWith("/portal");
 
-  if (isPrivate && !data.user) {
+  if (isPrivate && !signedIn) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.searchParams.set("next", path);
