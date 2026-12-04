@@ -1,0 +1,51 @@
+# Backend: PostgreSQL + ASP.NET Core Web API.  Run from this folder:  docker compose up -d --build
+name: elshorouk-backend
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: elshorouk
+      POSTGRES_USER: elshorouk
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U elshorouk -d elshorouk"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Default: Host=db;Port=5432;Database=elshorouk;Username=elshorouk;Password=${DB_PASSWORD}
+      Auth__Secret: ${AUTH_SECRET:?set AUTH_SECRET in .env}
+      Setup__Secret: ${SETUP_SECRET:?set SETUP_SECRET in .env}
+      Internal__Key: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
+      Site__Url: ${SITE_URL:?set SITE_URL in .env}
+      Smtp__Host: ${SMTP_HOST:-smtp-relay.brevo.com}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__Pass: ${SMTP_PASS:-}
+      Smtp__From: ${MAIL_FROM:-}
+    volumes:
+      - uploads:/data/uploads
+    # "internal" reaches the database; "elshorouk" is the shared network the proxy and the frontend use to reach http://api:8080
+    networks: [internal, elshorouk]
+
+networks:
+  internal:
+  elshorouk:
+    external: true
+
+volumes:
+  pgdata:
+  uploads:
+    name: elshorouk_uploads

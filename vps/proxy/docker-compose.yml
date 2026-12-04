@@ -1,0 +1,26 @@
+# Reverse proxy + automatic HTTPS.  Run from this folder:  docker compose up -d
+name: elshorouk-proxy
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [elshorouk]
+
+networks:
+  elshorouk:
+    external: true
+
+volumes:
+  caddy_data:
+  caddy_config:

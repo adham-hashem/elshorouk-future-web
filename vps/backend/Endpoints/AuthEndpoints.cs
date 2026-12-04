@@ -1,0 +1,206 @@
+using System.Text.Json.Nodes;
+using Elshorouk.Api.Core;
+using Npgsql;
+
+namespace Elshorouk.Api.Endpoints;
+
+public static class AuthEndpoints
+{
+    /// <summary>Creates the login account row. Throws u.email_exists on duplicates.</summary>
+    public static async Task<Guid> CreateAccount(Db db, NpgsqlTransaction tx, string email, string password)
+    {
+        try
+        {
+            return await db.Scalar<Guid>("insert into app_users (email, password_hash) values (@email, @hash) returning id",
+                new { email = email.Trim().ToLowerInvariant(), hash = Tokens.Hash(password) }, tx);
+        }
+        catch (PostgresException e) when (e.SqlState == "23505") { throw Fail.With("u.email_exists"); }
+    }
+
+    /// <summary>Generates a one-hour recovery token and emails the link.</summary>
+    public static async Task<bool> SendResetLink(Db db, Mailer mail, string email)
+    {
+        var uid = await db.Scalar<Guid?>("select id from app_users where email = @e", new { e = email.Trim().ToLowerInvariant() });
+        if (uid is null) return false;
+        var token = Tokens.RandomToken();
+        await db.Exec("insert into password_resets (token_hash, user_id, expires_at) values (@h, @u, now() + interval '1 hour')",
+            new { h = Tokens.Sha256(token), u = uid });
+        var url = $"{mail.SiteUrl}/reset-password?token={token}";
+        return await mail.Send(email, "استعادة كلمة المرور | Password reset", "استعادة كلمة المرور",
+            "<p>اضغط على الزر لتعيين كلمة مرور جديدة. الرابط صالح لمدة ساعة.</p><p style=\"color:#6b7280;font-size:13px\">Click the button to set a new password. The link is valid for one hour.</p>",
+            ("تعيين كلمة المرور / Reset password", url));
+    }
+
+    public static void Map(WebApplication app)
+    {
+        var g = app.MapGroup("/api/auth");
+
+        g.MapPost("/login", (HttpContext ctx, Db db, Tokens tokens) => Web.Open(ctx, async f =>
+        {
+            var email = f.T("email").ToLowerInvariant();
+            var password = f.R("password");
+            var u = await db.Row("""
+                select u.id, u.password_hash, u.token_version, p.role, p.active
+                from app_users u left join profiles p on p.id = u.id where u.email = @email
+                """, new { email });
+            if (u is null || !Tokens.Check(u["password_hash"]!.GetValue<string>(), password)) throw Fail.With("a.invalid");
+            if (u["active"]?.GetValue<bool>() != true) throw Fail.With("a.inactive");
+            var id = Guid.Parse(u["id"]!.GetValue<string>());
+            await db.Exec("update app_users set last_login_at = now() where id = @id", new { id });
+            return new { token = tokens.Issue(id, u["token_version"]!.GetValue<int>()), role = u["role"]!.GetValue<string>() };
+        }));
+
+        g.MapGet("/me", async (HttpContext ctx, Sessions sessions) =>
+            await sessions.Get(ctx) is { } s ? Results.Ok(s.ToJson()) : Results.Unauthorized());
+
+        g.MapPost("/forgot", (HttpContext ctx, Db db, Mailer mail) => Web.Open(ctx, async f =>
+        {
+            var email = f.T("email");
+            if (email != "") await SendResetLink(db, mail, email);
+            return null;
+        }, "a.link_sent"));
+
+        g.MapGet("/reset/{token}", async (string token, Db db) =>
+        {
+            var ok = await db.Scalar<bool>("select exists(select 1 from password_resets where token_hash = @h and used_at is null and expires_at > now())",
+                new { h = Tokens.Sha256(token) });
+            return Results.Ok(new { valid = ok });
+        });
+
+        // Set a new password: with a reset token (forgot-password link) or for the signed-in user.
+        g.MapPost("/password", (HttpContext ctx, Db db, Tokens tokens, Sessions sessions) => Web.Open(ctx, async f =>
+        {
+            var p1 = f.R("password");
+            if (p1.Length < 8) throw Fail.With("a.weak");
+            if (p1 != f.R("confirm")) throw Fail.With("a.mismatch");
+            Guid uid;
+            var resetToken = f.S("token");
+            if (resetToken is not null)
+            {
+                var r = await db.Scalar<Guid?>("""
+                    update password_resets set used_at = now()
+                    where token_hash = @h and used_at is null and expires_at > now() returning user_id
+                    """, new { h = Tokens.Sha256(resetToken) });
+                uid = r ?? throw Fail.With("a.link_expired");
+            }
+            else uid = (await sessions.Require(ctx)).UserId;
+            // bump the version so every other device is signed out
+            var ver = await db.Scalar<int>("update app_users set password_hash = @h, token_version = token_version + 1 where id = @id returning token_version",
+                new { h = Tokens.Hash(p1), id = uid });
+            var role = await db.Scalar<string>("select role from profiles where id = @id", new { id = uid });
+            return new { token = tokens.Issue(uid, ver), dest = role == "student" ? "/portal" : "/dashboard" };
+        }, "a.password_updated"));
+
+        g.MapGet("/setup", async (Db db) =>
+            Results.Ok(new { hasAdmin = await db.Scalar<bool>("select exists(select 1 from profiles where role = 'admin')") }));
+
+        // One-time bootstrap: creates the first admin when none exists and the secret matches.
+        g.MapPost("/setup", (HttpContext ctx, Db db, IConfiguration cfg) => Web.Open(ctx, async f =>
+        {
+            var secret = cfg["Setup:Secret"];
+            if (string.IsNullOrEmpty(secret) || f.R("secret") != secret) throw Fail.With("c.not_allowed");
+            if (await db.Scalar<bool>("select exists(select 1 from profiles where role = 'admin')")) throw Fail.With("setup.exists");
+            var email = f.T("email").ToLowerInvariant();
+            var password = f.R("password");
+            var name = f.T("full_name");
+            if (password.Length < 8) throw Fail.With("a.weak");
+            if (email == "" || name == "") throw Fail.With("c.required");
+            await db.Tx(async tx =>
+            {
+                var id = await CreateAccount(db, tx, email, password);
+                await db.Exec("insert into profiles (id, full_name, email, role) values (@id, @name, @email, 'admin')", new { id, name, email }, tx);
+                return id;
+            });
+            return null;
+        }, "setup.done"));
+    }
+}
+
+public static class PublicEndpoints
+{
+    public static void Map(WebApplication app)
+    {
+        var g = app.MapGroup("/api/public");
+
+        // Full settings for the web server (internal key); public keys only for everyone else.
+        g.MapGet("/settings", async (HttpContext ctx, SettingsStore settings, IConfiguration cfg) =>
+        {
+            var all = await settings.All();
+            var key = cfg["Internal:Key"];
+            if (!string.IsNullOrEmpty(key) && ctx.Request.Headers["X-Internal-Key"] == key) return Results.Ok(all);
+            var o = new JsonObject();
+            foreach (var k in SettingsStore.PublicKeys) if (all[k] is { } v) o[k] = v.DeepClone();
+            return Results.Ok(o);
+        });
+
+        g.MapGet("/programs", async (Db db) => Results.Ok(await db.Rows(
+            "select * from programs where active and show_on_site order by sort_order, created_at")));
+
+        g.MapGet("/nav-pages", async (Db db) => Results.Ok(await db.Rows(
+            "select slug, title_ar, title_en from pages where published and show_in_nav order by sort_order")));
+
+        g.MapGet("/pages/{slug}", async (string slug, Db db) =>
+            await db.Row("select * from pages where slug = @slug and published", new { slug }) is { } p ? Results.Ok(p) : Results.NotFound());
+
+        g.MapPost("/apply", (HttpContext ctx, Db db, SettingsStore settings, Notifier notify) => Web.Open(ctx, async f =>
+        {
+            var site = (await settings.All())["site"];
+            if (site?["allow_applications"] is JsonValue v && v.TryGetValue<bool>(out var allowed) && !allowed) throw Fail.With("ap.closed");
+            if (f.T("website") != "") return null; // honeypot
+            var name = Cut(f.T("full_name"), 150);
+            var phone = Cut(f.T("phone"), 30);
+            if (name.Length < 3 || phone.Length < 8) throw Fail.With("c.required");
+            var nid = Nid.Normalize(f.R("national_id"));
+            await db.Exec("""
+                insert into applications (full_name, phone, email, national_id, program_id, message)
+                values (@name, @phone, @email, @nid, @program::uuid, @message)
+                """, new
+            {
+                name, phone,
+                email = Cut(f.T("email"), 150) is { Length: > 0 } e ? e : null,
+                nid = nid == "" ? null : nid,
+                program = f.OptId("program_id")?.ToString(),
+                message = Cut(f.T("message"), 2000) is { Length: > 0 } m ? m : null,
+            });
+            await notify.Perm("applications.manage", Notifier.N("n.new_application", $"{name} — {phone}", link: "/dashboard/applications"));
+            return null;
+        }, "ap.sent"));
+    }
+
+    static string Cut(string s, int n) => s.Length > n ? s[..n] : s;
+}
+
+public static class NotificationEndpoints
+{
+    public static void Map(WebApplication app)
+    {
+        var g = app.MapGroup("/api/notifications");
+
+        g.MapGet("/bell", (HttpContext ctx, Db db) => Web.Data(ctx, async s => new
+        {
+            unread = await db.Count("select count(*) from notifications where user_id = @u and read_at is null", new { u = s.UserId }),
+            items = await db.Rows("select * from notifications where user_id = @u order by created_at desc limit 12", new { u = s.UserId }),
+        }));
+
+        g.MapGet("/", (HttpContext ctx, Db db, string? f) => Web.Data(ctx, async s => await db.Rows($"""
+            select * from notifications where user_id = @u
+            {(f == "unread" ? "and read_at is null" : f == "read" ? "and read_at is not null" : "")}
+            order by created_at desc limit 200
+            """, new { u = s.UserId })));
+
+        // body: id ("all" or uuid), unread ("1" to mark as unread)
+        g.MapPost("/read", async (HttpContext ctx, Db db, Sessions sessions) =>
+        {
+            var s = await sessions.Get(ctx);
+            if (s is null) return Results.Ok(new { ok = false, error = "UNAUTHORIZED" });
+            var f = new Form(await ctx.Request.ReadFormAsync());
+            var id = f.T("id");
+            var unread = f.R("unread") == "1";
+            if (id == "all")
+                await db.Exec("update notifications set read_at = now() where user_id = @u and read_at is null", new { u = s.UserId });
+            else if (Guid.TryParse(id, out var nid))
+                await db.Exec($"update notifications set read_at = {(unread ? "null" : "now()")} where user_id = @u and id = @id", new { u = s.UserId, id = nid });
+            return Results.Ok(new { ok = true });
+        });
+    }
+}

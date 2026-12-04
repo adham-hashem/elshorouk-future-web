@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --primary: 29 78 216;
+  --secondary: 245 158 11;
+  --accent: 16 185 129;
+  --bg: 246 248 252;
+  --surface: 255 255 255;
+  --fg: 15 23 42;
+  --muted: 100 116 139;
+  --border: 226 232 240;
+  --radius: 14px;
+  color-scheme: light;
+}
+.dark {
+  --bg: 11 16 32;
+  --surface: 19 26 46;
+  --fg: 229 233 245;
+  --muted: 148 163 184;
+  --border: 39 50 77;
+  color-scheme: dark;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  @apply bg-bg text-fg antialiased;
+  font-feature-settings: "ss01";
+}
+
+@layer components {
+  .card { @apply bg-surface border border-border rounded-2xl shadow-sm; }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition
+      disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 whitespace-nowrap;
+  }
+  .btn-primary { @apply btn bg-primary text-white hover:bg-primary/90 shadow-sm shadow-primary/30; }
+  .btn-secondary { @apply btn bg-secondary text-slate-900 hover:bg-secondary/90; }
+  .btn-accent { @apply btn bg-accent text-white hover:bg-accent/90; }
+  .btn-outline { @apply btn border border-border bg-surface hover:bg-primary/5 hover:border-primary/40; }
+  .btn-ghost { @apply btn hover:bg-primary/10; }
+  .btn-danger { @apply btn bg-rose-600 text-white hover:bg-rose-700; }
+  .btn-sm { @apply px-3 py-1.5 text-xs rounded-lg; }
+  .input {
+    @apply w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70
+      focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition;
+  }
+  .label { @apply block text-sm font-semibold mb-1.5; }
+  .badge { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap; }
+  .table { @apply w-full text-sm; }
+  .table th { @apply text-start font-bold text-muted px-3 py-3 border-b border-border bg-bg/60 whitespace-nowrap; }
+  .table td { @apply px-3 py-3 border-b border-border align-middle; }
+  .table tr:hover td { @apply bg-primary/[0.03]; }
+  .section-title { @apply text-3xl md:text-4xl font-black tracking-tight; }
+  .gradient-text { @apply bg-gradient-to-l from-primary via-primary to-secondary bg-clip-text text-transparent; }
+}
+
+select.input { @apply pe-8; }
+input[type="color"].input { @apply p-1 h-11 cursor-pointer; }
+
+@media print {
+  body { background: white !important; color: black !important; }
+  .no-print { display: none !important; }
+  .card { box-shadow: none !important; border-color: #ddd !important; }
+}
