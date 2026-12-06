@@ -29,6 +29,17 @@ create table if not exists otp_codes (
   primary key (user_id, purpose)
 );
 
+-- codes sent to an address that has no account yet (first-admin setup)
+create table if not exists signup_otps (
+  email      text not null,
+  purpose    text not null,
+  code_hash  text not null,
+  attempts   int  not null default 0,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  primary key (email, purpose)
+);
+
 create table if not exists password_resets (
   token_hash text primary key,
   user_id    uuid not null references app_users(id) on delete cascade,

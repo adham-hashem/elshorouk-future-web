@@ -49,6 +49,42 @@ public static class AuthEndpoints
             $"<p>رمز التحقق الخاص بك:</p><p style=\"font-size:32px;font-weight:900;letter-spacing:8px;direction:ltr\">{code}</p><p>صالح لمدة 10 دقائق. لا تشاركه مع أحد.</p><p style=\"color:#6b7280;font-size:13px\">Your verification code is above. It is valid for 10 minutes — never share it.</p>");
     }
 
+    /// <summary>Sends a code to an address that has no account yet. Returns false when the e-mail could not be sent.</summary>
+    public static async Task<bool> SendEmailOtp(Db db, Mailer mail, string email, string purpose)
+    {
+        email = email.Trim().ToLowerInvariant();
+        var recent = await db.Scalar<bool>("select exists(select 1 from signup_otps where email = @e and purpose = @p and created_at > now() - interval '60 seconds')", new { e = email, p = purpose });
+        if (recent) throw Fail.With("a.code_wait");
+        var code = System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        var sent = await mail.Send(email, "رمز التحقق | Verification code", "رمز التحقق",
+            $"<p>رمز التحقق الخاص بك:</p><p style=\"font-size:32px;font-weight:900;letter-spacing:8px;direction:ltr\">{code}</p><p>صالح لمدة 10 دقائق. لا تشاركه مع أحد.</p><p style=\"color:#6b7280;font-size:13px\">Your verification code is above. It is valid for 10 minutes — never share it.</p>");
+        if (!sent) return false;
+        await db.Exec("""
+            insert into signup_otps (email, purpose, code_hash, attempts, created_at, expires_at)
+            values (@e, @p, @h, 0, now(), now() + interval '10 minutes')
+            on conflict (email, purpose) do update
+              set code_hash = excluded.code_hash, attempts = 0, created_at = now(), expires_at = excluded.expires_at
+            """, new { e = email, p = purpose, h = Tokens.Sha256($"{email}:{purpose}:{code}") });
+        return true;
+    }
+
+    public static async Task<bool> CheckEmailOtp(Db db, string email, string purpose, string code)
+    {
+        email = email.Trim().ToLowerInvariant();
+        if (code.Length != 6) return false;
+        var row = await db.Row("""
+            update signup_otps set attempts = attempts + 1
+            where email = @e and purpose = @p and expires_at > now() and attempts < 5
+            returning code_hash
+            """, new { e = email, p = purpose });
+        if (row is null) return false;
+        if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(row["code_hash"]!.GetValue<string>()),
+                System.Text.Encoding.UTF8.GetBytes(Tokens.Sha256($"{email}:{purpose}:{code}")))) return false;
+        await db.Exec("delete from signup_otps where email = @e and purpose = @p", new { e = email, p = purpose });
+        return true;
+    }
+
     /// <summary>Checks a code (max 5 attempts, single use). Returns the user id or null.</summary>
     public static async Task<Guid?> CheckOtp(Db db, string email, string purpose, string code)
     {
@@ -137,7 +173,7 @@ public static class AuthEndpoints
             Results.Ok(new { hasAdmin = await db.Scalar<bool>("select exists(select 1 from profiles where role = 'admin')") }));
 
         // One-time bootstrap: creates the first admin when none exists and the secret matches.
-        g.MapPost("/setup", (HttpContext ctx, Db db, IConfiguration cfg) => Web.Open(ctx, async f =>
+        g.MapPost("/setup", (HttpContext ctx, Db db, IConfiguration cfg, Mailer mail) => Web.Open(ctx, async f =>
         {
             var secret = cfg["Setup:Secret"];
             if (string.IsNullOrEmpty(secret) || f.R("secret") != secret) throw Fail.With("c.not_allowed");
@@ -147,13 +183,26 @@ public static class AuthEndpoints
             var name = f.T("full_name");
             if (password.Length < 8) throw Fail.With("a.weak");
             if (email == "" || name == "") throw Fail.With("c.required");
+
+            // Prove the e-mail is real: step 1 mails a code, step 2 (with the code) creates the admin.
+            // When SMTP isn't configured yet there is no way to mail a code, so setup stays possible (the secret still protects it).
+            if (mail.Configured)
+            {
+                var code = f.S("code");
+                if (code is null)
+                {
+                    if (!await SendEmailOtp(db, mail, email, "setup")) throw Fail.With("a.code_send_failed");
+                    return new { step = "code" };
+                }
+                if (!await CheckEmailOtp(db, email, "setup", code.Trim())) throw Fail.With("a.code_invalid");
+            }
             await db.Tx(async tx =>
             {
                 var id = await CreateAccount(db, tx, email, password);
                 await db.Exec("insert into profiles (id, full_name, email, role) values (@id, @name, @email, 'admin')", new { id, name, email }, tx);
                 return id;
             });
-            return null;
+            return new { step = "done" };
         }, "setup.done"));
     }
 }

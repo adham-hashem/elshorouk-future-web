@@ -60,7 +60,7 @@ public sealed class SettingsStore(Db db)
 public sealed class Mailer(IConfiguration cfg, SettingsStore settings, ILogger<Mailer> log)
 {
     public string SiteUrl => (cfg["Site:Url"] ?? "http://localhost:3000").TrimEnd('/');
-    bool Configured => !string.IsNullOrEmpty(cfg["Smtp:User"]) && !string.IsNullOrEmpty(cfg["Smtp:Pass"]);
+    public bool Configured => !string.IsNullOrEmpty(cfg["Smtp:User"]) && !string.IsNullOrEmpty(cfg["Smtp:Pass"]);
 
     public static string Esc(string? s) => WebUtility.HtmlEncode(s ?? "");
 

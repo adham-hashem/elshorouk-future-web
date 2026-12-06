@@ -32,5 +32,8 @@ export async function updatePassword(fd: FormData) {
 }
 
 export async function setupAdmin(fd: FormData) {
-  return act("/auth/setup", fd);
+  const r = await act<{ step: string }>("/auth/setup", fd);
+  // step 1 only e-mails the code; the API's "admin created" message belongs to step 2
+  if (r.ok && r.data?.step === "code") return { ok: true as const, message: (await getI18n()).t("setup.code_sent"), data: r.data };
+  return r;
 }

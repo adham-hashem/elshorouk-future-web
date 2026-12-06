@@ -525,6 +525,9 @@ export const DICT = {
   "setup.title": ["إعداد حساب المدير الأول", "Create the first admin"],
   "setup.secret": ["كود الإعداد (SETUP_SECRET)", "Setup secret (SETUP_SECRET)"],
   "setup.done": ["تم إنشاء المدير، يمكنك تسجيل الدخول الآن", "Admin created. You can sign in now."],
+  "setup.code_sent": ["أرسلنا رمز تحقق إلى بريدك — أدخله لإكمال الإنشاء", "We emailed you a verification code — enter it to finish"],
+  "a.code_wait": ["انتظر دقيقة قبل طلب رمز جديد", "Please wait a minute before requesting a new code"],
+  "a.code_send_failed": ["تعذّر إرسال الرمز — تأكد من البريد وإعدادات SMTP", "Could not send the code — check the e-mail address and SMTP settings"],
   "setup.exists": ["تم إعداد النظام بالفعل", "The system is already set up"],
 } as const satisfies Record<string, readonly [string, string]>;
 

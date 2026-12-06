@@ -119,21 +119,41 @@ export function ResetForm({ token, email }: { token?: string; email?: string }) 
 
 export function SetupForm() {
   const { t } = useI18n();
+  const router = useRouter();
+  const [codeSent, setCodeSent] = useState(false);
   return (
-    <ActionForm action={setupAdmin} className="space-y-4" redirectTo="/login">
+    <ActionForm
+      action={setupAdmin}
+      className="space-y-4"
+      onSuccess={(r) => {
+        if ((r.data as { step?: string } | undefined)?.step === "code") setCodeSent(true);
+        else router.push("/login");
+      }}
+    >
       <Field label={t("setup.secret")}>
-        <input name="secret" type="password" required className="input" dir="ltr" />
+        <input name="secret" type="password" required className="input" dir="ltr" readOnly={codeSent} />
       </Field>
       <Field label={t("u.full_name")}>
-        <input name="full_name" required className="input" />
+        <input name="full_name" required className="input" readOnly={codeSent} />
       </Field>
       <Field label={t("c.email")}>
-        <input name="email" type="email" required className="input" dir="ltr" />
+        <input name="email" type="email" required className="input" dir="ltr" readOnly={codeSent} />
       </Field>
       <Field label={t("c.password")}>
-        <input name="password" type="password" minLength={8} required className="input" dir="ltr" />
+        <input name="password" type="password" minLength={8} required className="input" dir="ltr" readOnly={codeSent} />
       </Field>
-      <SubmitButton className="w-full py-3">{t("c.create")}</SubmitButton>
+      {codeSent && (
+        <Field label={t("a.code_label")}>
+          <input name="code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" autoFocus
+            className="input text-center text-2xl font-black tracking-[0.5em]" dir="ltr" />
+        </Field>
+      )}
+      <SubmitButton className="w-full py-3">{codeSent ? t("c.create") : t("a.send_link")}</SubmitButton>
+      {codeSent && (
+        <button type="button" onClick={() => setCodeSent(false)} className="block w-full text-center text-sm font-bold text-primary">
+          {t("a.resend_code")}
+        </button>
+      )}
     </ActionForm>
   );
 }
