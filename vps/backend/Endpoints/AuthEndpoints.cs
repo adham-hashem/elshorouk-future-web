@@ -31,6 +31,43 @@ public static class AuthEndpoints
             ("تعيين كلمة المرور / Reset password", url));
     }
 
+    /// <summary>E-mails a 6-digit one-time code (10 minutes). Silent when the e-mail is unknown or a code was sent in the last minute.</summary>
+    public static async Task SendOtp(Db db, Mailer mail, string email, string purpose)
+    {
+        var uid = await db.Scalar<Guid?>("select id from app_users where email = @e", new { e = email.Trim().ToLowerInvariant() });
+        if (uid is null) return;
+        var recent = await db.Scalar<bool>("select exists(select 1 from otp_codes where user_id = @u and purpose = @p and created_at > now() - interval '60 seconds')", new { u = uid, p = purpose });
+        if (recent) return;
+        var code = System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        await db.Exec("""
+            insert into otp_codes (user_id, purpose, code_hash, attempts, created_at, expires_at)
+            values (@u, @p, @h, 0, now(), now() + interval '10 minutes')
+            on conflict (user_id, purpose) do update
+              set code_hash = excluded.code_hash, attempts = 0, created_at = now(), expires_at = excluded.expires_at
+            """, new { u = uid, p = purpose, h = Tokens.Sha256($"{uid}:{purpose}:{code}") });
+        mail.Queue(email.Trim(), "رمز التحقق | Verification code", "رمز التحقق",
+            $"<p>رمز التحقق الخاص بك:</p><p style=\"font-size:32px;font-weight:900;letter-spacing:8px;direction:ltr\">{code}</p><p>صالح لمدة 10 دقائق. لا تشاركه مع أحد.</p><p style=\"color:#6b7280;font-size:13px\">Your verification code is above. It is valid for 10 minutes — never share it.</p>");
+    }
+
+    /// <summary>Checks a code (max 5 attempts, single use). Returns the user id or null.</summary>
+    public static async Task<Guid?> CheckOtp(Db db, string email, string purpose, string code)
+    {
+        var uid = await db.Scalar<Guid?>("select id from app_users where email = @e", new { e = email.Trim().ToLowerInvariant() });
+        if (uid is null || code.Length != 6) return null;
+        // count the attempt first, so guessing is capped even under concurrency
+        var row = await db.Row("""
+            update otp_codes set attempts = attempts + 1
+            where user_id = @u and purpose = @p and expires_at > now() and attempts < 5
+            returning code_hash
+            """, new { u = uid, p = purpose });
+        if (row is null) return null;
+        if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(row["code_hash"]!.GetValue<string>()),
+                System.Text.Encoding.UTF8.GetBytes(Tokens.Sha256($"{uid}:{purpose}:{code}")))) return null;
+        await db.Exec("delete from otp_codes where user_id = @u and purpose = @p", new { u = uid, p = purpose });
+        return uid;
+    }
+
     public static void Map(WebApplication app)
     {
         var g = app.MapGroup("/api/auth");
@@ -56,9 +93,9 @@ public static class AuthEndpoints
         g.MapPost("/forgot", (HttpContext ctx, Db db, Mailer mail) => Web.Open(ctx, async f =>
         {
             var email = f.T("email");
-            if (email != "") await SendResetLink(db, mail, email);
+            if (email != "") await SendOtp(db, mail, email, "reset");
             return null;
-        }, "a.link_sent"));
+        }, "a.code_sent"));
 
         g.MapGet("/reset/{token}", async (string token, Db db) =>
         {
@@ -75,7 +112,12 @@ public static class AuthEndpoints
             if (p1 != f.R("confirm")) throw Fail.With("a.mismatch");
             Guid uid;
             var resetToken = f.S("token");
-            if (resetToken is not null)
+            var otp = f.S("code");
+            if (otp is not null)
+            {
+                uid = await CheckOtp(db, f.T("email"), "reset", otp.Trim()) ?? throw Fail.With("a.code_invalid");
+            }
+            else if (resetToken is not null)
             {
                 var r = await db.Scalar<Guid?>("""
                     update password_resets set used_at = now()

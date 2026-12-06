@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ActionForm, Field, SubmitButton } from "./ui";
 import { useI18n } from "./providers";
@@ -67,10 +68,12 @@ export function LoginForm({ next, error }: { next?: string; error?: string }) {
 
 export function ForgotForm() {
   const { t } = useI18n();
+  const router = useRouter();
+  const [email, setEmail] = useState("");
   return (
-    <ActionForm action={forgotPassword} className="space-y-4" reset>
+    <ActionForm action={forgotPassword} className="space-y-4" onSuccess={() => router.push(`/reset-password?email=${encodeURIComponent(email.trim())}`)}>
       <Field label={t("c.email")}>
-        <input name="email" type="email" required className="input" dir="ltr" />
+        <input name="email" type="email" required className="input" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
       </Field>
       <SubmitButton className="w-full py-3">{t("a.send_link")}</SubmitButton>
       <Link href="/login" className="block text-center text-sm font-bold text-primary">
@@ -80,12 +83,24 @@ export function ForgotForm() {
   );
 }
 
-export function ResetForm({ token }: { token?: string }) {
+export function ResetForm({ token, email }: { token?: string; email?: string }) {
   const { t } = useI18n();
   const router = useRouter();
   return (
     <ActionForm action={updatePassword} className="space-y-4" onSuccess={(r) => router.push(String(r.data ?? "/dashboard"))}>
       {token && <input type="hidden" name="token" value={token} />}
+      {email && (
+        <>
+          <input type="hidden" name="email" value={email} />
+          <p className="text-sm text-muted">
+            {t("a.code_hint")} <b dir="ltr" className="text-fg">{email}</b>
+          </p>
+          <Field label={t("a.code_label")}>
+            <input name="code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" autoFocus
+              className="input text-center text-2xl font-black tracking-[0.5em]" dir="ltr" />
+          </Field>
+        </>
+      )}
       <Field label={t("a.new_password")}>
         <input name="password" type="password" minLength={8} required className="input" dir="ltr" autoComplete="new-password" />
       </Field>
@@ -93,6 +108,11 @@ export function ResetForm({ token }: { token?: string }) {
         <input name="confirm" type="password" minLength={8} required className="input" dir="ltr" autoComplete="new-password" />
       </Field>
       <SubmitButton className="w-full py-3">{t("a.update_password")}</SubmitButton>
+      {email && (
+        <Link href="/forgot-password" className="block text-center text-sm font-bold text-primary">
+          {t("a.resend_code")}
+        </Link>
+      )}
     </ActionForm>
   );
 }

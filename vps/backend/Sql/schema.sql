@@ -18,6 +18,17 @@ create table if not exists app_users (
   last_login_at timestamptz
 );
 
+-- one-time e-mail codes (6 digits, hashed, 10 minutes, max 5 attempts)
+create table if not exists otp_codes (
+  user_id    uuid not null references app_users(id) on delete cascade,
+  purpose    text not null,
+  code_hash  text not null,
+  attempts   int  not null default 0,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  primary key (user_id, purpose)
+);
+
 create table if not exists password_resets (
   token_hash text primary key,
   user_id    uuid not null references app_users(id) on delete cascade,
