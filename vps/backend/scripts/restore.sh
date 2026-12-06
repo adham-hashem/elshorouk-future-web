@@ -11,5 +11,5 @@ gunzip -c "$DB" | docker compose exec -T db psql -U elshorouk -d elshorouk
 if [ -n "${2:-}" ]; then
   docker run --rm -v elshorouk_uploads:/data -v "$PWD/$(dirname "$2"):/in:ro" alpine sh -c "rm -rf /data/* && tar xzf /in/$(basename "$2") -C /data"
 fi
-docker compose restart api
+docker compose restart elshorouk-api
 echo "Restore finished."

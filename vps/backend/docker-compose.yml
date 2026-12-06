@@ -18,7 +18,7 @@ services:
       timeout: 5s
       retries: 60
 
-  api:
+  elshorouk-api:
     build: .
     restart: unless-stopped
     depends_on:
@@ -37,7 +37,7 @@ services:
       Smtp__From: ${MAIL_FROM:-}
     volumes:
       - uploads:/data/uploads
-    # "internal" reaches the database; "elshorouk" is the shared network the proxy and the frontend use to reach http://api:8080
+    # "internal" reaches the database; "elshorouk" is the shared network the proxy and the frontend use to reach http://elshorouk-api:8080
     networks: [internal, elshorouk]
 
 networks:

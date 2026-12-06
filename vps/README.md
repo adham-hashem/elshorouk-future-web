@@ -58,7 +58,7 @@ cd /opt/elshorouk/proxy
 cp .env.example .env && nano .env      # DOMAIN=yourdomain.com
 docker compose up -d
 ```
-افتح `https://yourdomain.com/setup` وأنشئ حساب الأدمن بالـ `SETUP_SECRET`، وبعدين ادخل من `/login`. بعدها غيّر أو احذف `SETUP_SECRET` من `backend/.env` ثم `docker compose up -d api`.
+افتح `https://yourdomain.com/setup` وأنشئ حساب الأدمن بالـ `SETUP_SECRET`، وبعدين ادخل من `/login`. بعدها غيّر أو احذف `SETUP_SECRET` من `backend/.env` ثم `docker compose up -d elshorouk-api`.
 
 ## 6) الإيميل عبر Brevo
 1. سجّل في [brevo.com](https://www.brevo.com) (المجاني ≈ 300 إيميل/يوم).
@@ -73,7 +73,7 @@ docker compose up -d
    SMTP_PASS=<SMTP key>
    MAIL_FROM="El Shorouk Future <info@yourdomain.com>"
    ```
-6. `cd backend && docker compose up -d api` ثم من لوحة التحكم ← الإعدادات ← **اختبار الإيميل**.
+6. `cd backend && docker compose up -d elshorouk-api` ثم من لوحة التحكم ← الإعدادات ← **اختبار الإيميل**.
 
 ## 7) التحديث لاحقًا
 ```bash
@@ -94,8 +94,8 @@ crontab -e     # نسخة يومية 3 فجرًا:
 ## 9) أوامر مفيدة
 ```bash
 docker ps                                   # كل الحاويات
-cd /opt/elshorouk/backend  && docker compose logs -f api
-cd /opt/elshorouk/frontend && docker compose logs -f web
+cd /opt/elshorouk/backend  && docker compose logs -f elshorouk-api
+cd /opt/elshorouk/frontend && docker compose logs -f elshorouk-web
 cd /opt/elshorouk/backend  && docker compose exec db psql -U elshorouk elshorouk
 ```
 
@@ -104,3 +104,18 @@ cd /opt/elshorouk/backend  && docker compose exec db psql -U elshorouk elshorouk
 - تسجيل الدخول واستعادة كلمة المرور محدودة بـ 10 محاولات/دقيقة لكل زائر.
 - الجلسات: كوكي `HttpOnly` + `Secure` (على HTTPS) + توقيع HMAC؛ تغيير كلمة المرور يطرد باقي الأجهزة.
 - صور المستندات الخاصة بتتعرض بروابط موقّعة بتنتهي بعد ساعة.
+
+## سيرفر فيه موقع آخر (Caddy موجود على 80/443)
+لو فيه Caddy شغال أصلًا (مثل afyvia) **متشغّلش فولدر `proxy/`** (البورتات مشغولة):
+1. `docker network create elshorouk` ثم نفّذ الباك والفرونت (الخطوات 3 و4) من غير `setup-vps.sh`.
+2. ضم حاوية Caddy الموجودة للشبكة: `docker network connect elshorouk <caddy-container>`، وللدوام أضف في docker-compose بتاعها:
+   ```yaml
+   services:
+     <caddy-service>:
+       networks: [default, elshorouk]
+   networks:
+     elshorouk:
+       external: true
+   ```
+3. الصق محتوى `proxy/shared-caddy-snippet.Caddyfile` في الـ Caddyfile الموجود، وبعدين: `docker exec <caddy-container> caddy reload --config /etc/caddy/Caddyfile`.
+4. أسماء حاويات الموقع هنا (`elshorouk-api`, `elshorouk-web`) مقصود إنها مختلفة عشان ما تتعارضش مع `api`/`web` في المواقع الأخرى.

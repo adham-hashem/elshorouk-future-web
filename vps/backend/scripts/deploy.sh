@@ -13,7 +13,8 @@ docker image prune -f >/dev/null
 echo
 docker compose ps
 for i in $(seq 1 30); do
-  if docker compose exec -T api sh -c 'wget -qO- http://localhost:8080/api/health || true' 2>/dev/null | grep -q ok; then echo "API is up ✔"; exit 0; fi
+  # the aspnet image has no wget/curl, so probe from a throw-away curl container on the shared network
+  if docker run --rm --network elshorouk curlimages/curl:8.11.1 -fsS -m 3 http://elshorouk-api:8080/api/health 2>/dev/null | grep -q ok; then echo "API is up ✔"; exit 0; fi
   sleep 2
 done
-echo "API did not answer yet — see: docker compose logs api"
+echo "API did not answer yet — see: docker compose logs elshorouk-api"

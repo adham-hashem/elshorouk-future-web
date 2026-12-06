@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies, headers as reqHeaders } from "next/headers";
 
-/** Base URL of the ASP.NET Core API as seen from the web server (e.g. http://api:8080 inside Docker). */
+/** Base URL of the ASP.NET Core API as seen from the web server (e.g. http://elshorouk-api:8080 inside Docker). */
 export const API_URL = (process.env.API_URL || "http://localhost:5080").replace(/\/$/, "");
 export const SESSION_COOKIE = "sf_session";
 
