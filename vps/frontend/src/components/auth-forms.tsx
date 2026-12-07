@@ -121,6 +121,10 @@ export function SetupForm() {
   const { t } = useI18n();
   const router = useRouter();
   const [codeSent, setCodeSent] = useState(false);
+  // React clears an uncontrolled <form> after every action, which would wipe the secret / e-mail / password
+  // before step 2 — so the values live in state and are posted through hidden inputs.
+  const [v, setV] = useState({ secret: "", full_name: "", email: "", password: "" });
+  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV((p) => ({ ...p, [k]: e.target.value }));
   return (
     <ActionForm
       action={setupAdmin}
@@ -130,17 +134,18 @@ export function SetupForm() {
         else router.push("/login");
       }}
     >
+      {(Object.keys(v) as (keyof typeof v)[]).map((k) => <input key={k} type="hidden" name={k} value={v[k]} />)}
       <Field label={t("setup.secret")}>
-        <input name="secret" type="password" required className="input" dir="ltr" readOnly={codeSent} />
+        <input type="password" required className="input" dir="ltr" value={v.secret} onChange={set("secret")} readOnly={codeSent} />
       </Field>
       <Field label={t("u.full_name")}>
-        <input name="full_name" required className="input" readOnly={codeSent} />
+        <input required className="input" value={v.full_name} onChange={set("full_name")} readOnly={codeSent} />
       </Field>
       <Field label={t("c.email")}>
-        <input name="email" type="email" required className="input" dir="ltr" readOnly={codeSent} />
+        <input type="email" required className="input" dir="ltr" value={v.email} onChange={set("email")} readOnly={codeSent} />
       </Field>
       <Field label={t("c.password")}>
-        <input name="password" type="password" minLength={8} required className="input" dir="ltr" readOnly={codeSent} />
+        <input type="password" minLength={8} required className="input" dir="ltr" value={v.password} onChange={set("password")} readOnly={codeSent} />
       </Field>
       {codeSent && (
         <Field label={t("a.code_label")}>
