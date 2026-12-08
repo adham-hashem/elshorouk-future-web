@@ -1,4 +1,5 @@
-import { Info } from "lucide-react";
+import Link from "next/link";
+import { BookOpen, Info } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
 import { api } from "@/lib/api";
@@ -49,6 +50,8 @@ export default async function PortalPage() {
           ))}
         </div>
       </div>
+
+      <Link href="/portal/lectures" className="card p-4 flex items-center gap-3 font-black hover:border-primary"><BookOpen className="size-5 text-primary" />{t("sub.open")}</Link>
 
       {((orders ?? []) as any[]).length > 0 && (
         <div className="card p-4 border-amber-400/60 bg-amber-500/10">

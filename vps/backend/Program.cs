@@ -74,5 +74,8 @@ FinanceActions.Map(app);
 SetupActions.Map(app);
 SettingsActions.Map(app);
 DataEndpoints.Map(app);
+ApplicationForm.Map(app);
+ZipEndpoints.Map(app);
+SubjectEndpoints.Map(app);
 
 app.Run();

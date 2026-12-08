@@ -25,8 +25,8 @@ export function UserForm({ user, isAdmin = false, customRoles = [] }: { user?: a
         <ActionForm action={user ? updateUser : createUser} onSuccess={close} className="grid sm:grid-cols-2 gap-4">
           {user && <input type="hidden" name="id" value={user.id} />}
           <Field label={t("u.full_name")}><input name="full_name" defaultValue={user?.full_name} required className="input" /></Field>
-          <Field label={t("c.phone")}><input name="phone" defaultValue={user?.phone ?? ""} className="input" dir="ltr" /></Field>
-          {!user && <Field label={t("c.email")}><input name="email" type="email" required className="input" dir="ltr" /></Field>}
+          <Field label={t("a.phone_login")}><input name="phone" type="tel" inputMode="tel" defaultValue={user?.phone ?? ""} required className="input" dir="ltr" placeholder="01xxxxxxxxx" /></Field>
+          {!user && <Field label={t("a.recovery_email")}><input name="email" type="email" className="input" dir="ltr" /></Field>}
           {user?.role !== "student" && (
             <Field label={t("u.role")}>
               <select name="role" defaultValue={current} className="input">

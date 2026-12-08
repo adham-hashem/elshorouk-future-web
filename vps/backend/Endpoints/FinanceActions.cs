@@ -7,7 +7,8 @@ namespace Elshorouk.Api.Endpoints;
 
 public static class FinanceActions
 {
-    sealed record PlanItem(string? name_ar, string? name_en, decimal amount, string? due_date);
+    sealed record PlanItem(string? name_ar, string? name_en, decimal amount, string? due_date, string? refundable = null);
+    static readonly string[] Refund = ["refundable", "non_after_file", "non_after_start"];
 
     static readonly string[] Methods = ["cash", "card", "bank_transfer", "wallet", "other"];
 
@@ -27,8 +28,17 @@ public static class FinanceActions
             try { plan = JsonSerializer.Deserialize<List<PlanItem>>(f.R("plan") is { Length: > 0 } p ? p : "[]") ?? []; }
             catch { throw Fail.With("c.error"); }
 
-            var gross = await db.Scalar<decimal?>("select price from program_prices where program_id = @programId and intake_id = @intakeId", new { programId, intakeId })
+            var priceRow = await db.Row("select price, equivalence_prep, equivalence_primary from program_prices where program_id = @programId and intake_id = @intakeId", new { programId, intakeId })
                 ?? throw Fail.With("e.no_price");
+            var gross = priceRow["price"]!.GetValue<decimal>();
+            // certificate-equivalence fee is added by the server on top of the price, by the student's certificate type
+            var cert = await db.Scalar<string>("select cert_type from students where id = @studentId", new { studentId });
+            var equiv = cert switch
+            {
+                "preparatory" => priceRow["equivalence_prep"]!.GetValue<decimal>(),
+                "primary" => priceRow["equivalence_primary"]!.GetValue<decimal>(),
+                _ => 0m,
+            };
             var net = Web.Round(gross - discount);
             if (discount < 0 || net < 0) throw Fail.With("c.error");
             var sum = Web.Round(plan.Sum(x => x.amount));
@@ -49,17 +59,28 @@ public static class FinanceActions
                 {
                     var p = plan[i];
                     await db.Exec("""
-                        insert into installments (student_id, enrollment_id, kind, seq, name_ar, name_en, amount, due_date)
-                        values (@studentId, @id, 'program', @seq, @na, @ne, @amount, @due::date)
+                        insert into installments (student_id, enrollment_id, kind, seq, name_ar, name_en, amount, due_date, refundable)
+                        values (@studentId, @id, 'program', @seq, @na, @ne, @amount, @due::date, @refundable)
                         """, new
                     {
                         studentId, id, seq = i + 1,
+                        refundable = Refund.Contains(p.refundable) ? p.refundable : "refundable",
                         na = string.IsNullOrWhiteSpace(p.name_ar) ? $"القسط {i + 1}" : p.name_ar,
                         ne = string.IsNullOrWhiteSpace(p.name_en) ? $"Installment {i + 1}" : p.name_en,
                         amount = Web.Round(p.amount),
                         due = string.IsNullOrWhiteSpace(p.due_date) ? null : p.due_date,
                     }, tx);
                 }
+                if (equiv > 0)
+                    await db.Exec("""
+                        insert into installments (student_id, enrollment_id, kind, seq, name_ar, name_en, amount, due_date, refundable)
+                        values (@studentId, @id, 'other', @seq, @na, @ne, @amount, current_date, 'non_after_file')
+                        """, new
+                    {
+                        studentId, id, seq = plan.Count + 1, amount = Web.Round(equiv),
+                        na = cert == "primary" ? "مصاريف معادلة ابتدائي" : "مصاريف معادلة إعدادي",
+                        ne = cert == "primary" ? "Primary certificate equivalence" : "Preparatory certificate equivalence",
+                    }, tx);
                 return id;
             });
             var st = await db.Row("select full_name_ar, code from students where id = @studentId", new { studentId });

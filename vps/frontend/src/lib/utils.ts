@@ -74,3 +74,6 @@ export function ageFrom(birth: string | null | undefined) {
   if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age--;
   return age;
 }
+
+/** Font size relative to the page width (794px = A4 at 96dpi), so the editor preview and the printout match. */
+export const fontCqw = (pt: number) => `${(((pt * 1.3333) / 794) * 100).toFixed(3)}cqw`;

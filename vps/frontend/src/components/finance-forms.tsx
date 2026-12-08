@@ -7,7 +7,7 @@ import { createOrder, confirmOrder, enrollStudent, recordPayment, saveInstallmen
 import { installmentName } from "@/lib/ordinals";
 import { money, pick } from "@/lib/utils";
 
-export type PlanRow = { name_ar: string; name_en: string; amount: number; due_date: string | null };
+export type PlanRow = { name_ar: string; name_en: string; amount: number; due_date: string | null; refundable?: string };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -15,22 +15,25 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export function PlanEditor({ rows, setRows, total }: { rows: PlanRow[]; setRows: (r: PlanRow[]) => void; total?: number }) {
   const { t, locale, currency } = useI18n();
   const [parts, setParts] = useState(rows.length || 3);
+  const [down, setDown] = useState(0);
   const sum = r2(rows.reduce((a, r) => a + Number(r.amount || 0), 0));
   const split = () => {
     if (total === undefined) return;
     const n = Math.max(1, parts);
-    const each = Math.floor((total / n) * 100) / 100;
+    const dp = Math.min(Math.max(0, down), total);
+    const rest = r2(total - dp);
+    const each = Math.floor((rest / n) * 100) / 100;
     const today = new Date();
-    setRows(
-      Array.from({ length: n }, (_, i) => {
-        const d = new Date(today.getFullYear(), today.getMonth() + i, Math.min(today.getDate(), 28));
-        return {
-          ...installmentName(i + 1),
-          amount: i === n - 1 ? r2(total - each * (n - 1)) : each,
-          due_date: rows[i]?.due_date ?? d.toISOString().slice(0, 10),
-        };
-      }),
-    );
+    const list: PlanRow[] = Array.from({ length: n }, (_, i) => {
+      const d = new Date(today.getFullYear(), today.getMonth() + i + (dp > 0 ? 1 : 0), Math.min(today.getDate(), 28));
+      return {
+        ...installmentName(i + 1),
+        amount: i === n - 1 ? r2(rest - each * (n - 1)) : each,
+        due_date: d.toISOString().slice(0, 10),
+      };
+    });
+    if (dp > 0) list.unshift({ name_ar: "المقدم", name_en: "Down payment", amount: dp, due_date: today.toISOString().slice(0, 10), refundable: "non_after_start" });
+    setRows(list);
   };
   const upd = (i: number, k: keyof PlanRow, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: k === "amount" ? Number(v) : v || null } : r)));
 
@@ -41,6 +44,8 @@ export function PlanEditor({ rows, setRows, total }: { rows: PlanRow[]; setRows:
           <span className="font-semibold">{t("e.split")}</span>
           <input type="number" min={1} max={24} value={parts} onChange={(e) => setParts(Number(e.target.value))} className="input w-20 py-1.5" />
           <span>{t("e.parts")}</span>
+          <span className="font-semibold ms-2">{t("e.down")}</span>
+          <input type="number" min={0} step="0.01" value={down} onChange={(e) => setDown(Number(e.target.value) || 0)} className="input w-28 py-1.5" />
           <button type="button" className="btn-outline btn-sm" onClick={split}><Wand2 className="size-4" />{t("c.done")}</button>
           <button type="button" className="btn-ghost btn-sm" onClick={() => setRows([{ name_ar: "دفعة واحدة", name_en: "Single payment", amount: total, due_date: new Date().toISOString().slice(0, 10) }])}>
             {t("e.one_payment")}
@@ -50,10 +55,15 @@ export function PlanEditor({ rows, setRows, total }: { rows: PlanRow[]; setRows:
       <div className="space-y-2">
         {rows.map((r, i) => (
           <div key={i} className="grid grid-cols-12 gap-2 items-center">
-            <input className="input col-span-6 sm:col-span-3 py-2" value={r.name_ar} onChange={(e) => upd(i, "name_ar", e.target.value)} placeholder="الاسم" />
-            <input className="input col-span-6 sm:col-span-3 py-2" value={r.name_en} onChange={(e) => upd(i, "name_en", e.target.value)} placeholder="Name" dir="ltr" />
+            <input className="input col-span-6 sm:col-span-2 py-2" value={r.name_ar} onChange={(e) => upd(i, "name_ar", e.target.value)} placeholder="الاسم" />
+            <input className="input col-span-6 sm:col-span-2 py-2" value={r.name_en} onChange={(e) => upd(i, "name_en", e.target.value)} placeholder="Name" dir="ltr" />
             <input className="input col-span-5 sm:col-span-2 py-2" type="number" step="0.01" min={0} value={r.amount} onChange={(e) => upd(i, "amount", e.target.value)} />
-            <input className="input col-span-6 sm:col-span-3 py-2" type="date" value={r.due_date ?? ""} onChange={(e) => upd(i, "due_date", e.target.value)} />
+            <input className="input col-span-6 sm:col-span-2 py-2" type="date" value={r.due_date ?? ""} onChange={(e) => upd(i, "due_date", e.target.value)} />
+            <select className="input col-span-6 sm:col-span-3 py-2 text-xs" value={r.refundable ?? "refundable"} onChange={(e) => upd(i, "refundable", e.target.value)}>
+              <option value="refundable">{t("f.refundable")}</option>
+              <option value="non_after_file">{t("f.refund_non_after_file")}</option>
+              <option value="non_after_start">{t("f.refund_non_after_start")}</option>
+            </select>
             <button type="button" className="btn-ghost btn-sm text-rose-600 col-span-1" onClick={() => setRows(rows.filter((_, j) => j !== i))}><Trash2 className="size-4" /></button>
           </div>
         ))}
@@ -70,7 +80,7 @@ export function PlanEditor({ rows, setRows, total }: { rows: PlanRow[]; setRows:
   );
 }
 
-export function EnrollButton({ studentId, programs, intakes, prices, defaultIntake }: { studentId: string; programs: any[]; intakes: any[]; prices: any[]; defaultIntake?: string | null }) {
+export function EnrollButton({ studentId, programs, intakes, prices, defaultIntake, certType }: { studentId: string; programs: any[]; intakes: any[]; prices: any[]; defaultIntake?: string | null; certType?: string }) {
   const { t, locale, currency } = useI18n();
   const [program, setProgram] = useState("");
   const [intake, setIntake] = useState(defaultIntake ?? "");
@@ -79,6 +89,7 @@ export function EnrollButton({ studentId, programs, intakes, prices, defaultInta
   const price = useMemo(() => prices.find((p) => p.program_id === program && p.intake_id === intake), [prices, program, intake]);
   const gross = Number(price?.price ?? 0);
   const net = r2(gross - discount);
+  const equiv = certType === "preparatory" ? Number(price?.equivalence_prep ?? 0) : certType === "primary" ? Number(price?.equivalence_primary ?? 0) : 0;
   const loadTemplate = (p: any, disc = discount) => {
     const tpl = (p?.installments ?? []) as PlanRow[];
     const g = Number(p?.price ?? 0);
@@ -131,6 +142,11 @@ export function EnrollButton({ studentId, programs, intakes, prices, defaultInta
                 </Field>
                 <Field label={t("e.net")}><div className="input bg-primary/10 text-primary font-black">{money(net, locale, currency)}</div></Field>
               </div>
+              {equiv > 0 && (
+                <p className="rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 p-3 text-sm font-bold">
+                  {t(certType === "primary" ? "p.equiv_primary" : "p.equiv_prep")}: {money(equiv, locale, currency)} — {t("e.equiv_note")}
+                </p>
+              )}
               <div>
                 <p className="label">{t("e.installments")}</p>
                 <PlanEditor rows={rows} setRows={setRows} total={net} />

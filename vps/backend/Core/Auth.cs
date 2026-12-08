@@ -176,3 +176,18 @@ public sealed class Sessions(Db db, Tokens tokens, SettingsStore settings)
         return s;
     }
 }
+
+/// <summary>Phone numbers are the login name: digits only, Egyptian "+20 / 0020 / 1xxxxxxxxx" forms become 01xxxxxxxxx.</summary>
+public static class Phones
+{
+    public static string Normalize(string? raw)
+    {
+        var d = Endpoints.Nid.Normalize(raw ?? "");
+        if (d.StartsWith("0020")) d = "0" + d[4..];
+        else if (d.StartsWith("20") && d.Length == 12) d = "0" + d[2..];
+        else if (d.Length == 10 && d[0] == '1') d = "0" + d;
+        return d;
+    }
+
+    public static bool Valid(string p) => p.Length is >= 8 and <= 15;
+}

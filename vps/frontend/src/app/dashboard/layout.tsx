@@ -26,6 +26,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     { href: "/dashboard/years", label: t("d.years"), icon: "CalendarRange", group: G3, show: has("years.manage") },
     { href: "/dashboard/fields", label: t("d.fields"), icon: "ListPlus", group: G3, show: has("fields.manage") },
     { href: "/dashboard/users", label: t("d.users"), icon: "ShieldCheck", group: G3, show: has("users.manage") },
+    { href: "/dashboard/application-form", label: t("d.application_form"), icon: "FileText", group: G3, show: has("settings.manage") },
     { href: "/dashboard/settings", label: t("d.settings"), icon: "Settings", group: G3, show: has("settings.manage") },
     { href: "/dashboard/activity", label: t("d.activity"), icon: "History", group: G3, show: has("activity.view") },
   ];

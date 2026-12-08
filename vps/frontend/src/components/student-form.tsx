@@ -114,6 +114,16 @@ export function StudentForm({
           <Field label={t("s.qualification")} className="md:col-span-2 xl:col-span-1">
             <input name="qualification" defaultValue={v("qualification")} className="input" />
           </Field>
+          <Field label={t("s.cert_type")}>
+            <select name="cert_type" defaultValue={v("cert_type") || "secondary"} className="input">
+              {["secondary", "preparatory", "primary", "other"].map((x) => <option key={x} value={x}>{t(`s.cert_${x}`)}</option>)}
+            </select>
+          </Field>
+          <Field label={t("s.study_mode")}>
+            <select name="study_mode" defaultValue={v("study_mode") || "regular"} className="input">
+              {["regular", "distance"].map((x) => <option key={x} value={x}>{t(`s.mode_${x}`)}</option>)}
+            </select>
+          </Field>
           <Field label={t("s.intake")} hint={!student ? t("s.profile_fee_note") : undefined}>
             <select name="intake_id" defaultValue={v("intake_id")} className="input">
               <option value="">{t("c.select")}</option>

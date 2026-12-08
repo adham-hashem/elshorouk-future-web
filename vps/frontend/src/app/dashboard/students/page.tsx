@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Download, Filter, UserPlus, X } from "lucide-react";
+import { Download, FileArchive, Filter, UserPlus, X } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
 import { searchStudents, filterOptions, PAGE_SIZE, type StudentFilters } from "@/lib/students-query";
@@ -31,6 +31,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
         actions={
           <>
             <a href={`/dashboard/students/export?${qs({})}`} className="btn-outline"><Download className="size-4" />{t("c.export")}</a>
+            <a href={`/dashboard/students/export-zip?${qs({})}`} className="btn-outline"><FileArchive className="size-4" />{t("c.export_zip")}</a>
             {s.perms.has("students.create") && <Link href="/dashboard/students/new" className="btn-primary"><UserPlus className="size-4" />{t("s.new")}</Link>}
           </>
         }

@@ -11,12 +11,26 @@ create extension if not exists pg_trgm;
 -- ---------------------------------------------------------------------
 create table if not exists app_users (
   id            uuid primary key default gen_random_uuid(),
-  email         text not null unique,
+  email         text unique,             -- recovery only (e-mail OTP); people sign in with their phone
+  phone         text,                    -- login name, normalised by norm_phone()
   password_hash text not null,
   token_version int  not null default 0,   -- bump to sign the user out everywhere
   created_at    timestamptz not null default now(),
   last_login_at timestamptz
 );
+
+-- older databases: e-mail becomes optional, phone becomes the login
+alter table app_users alter column email drop not null;
+alter table app_users add column if not exists phone text;
+
+create or replace function norm_phone(p text) returns text language sql immutable as $$
+  select case
+    when d like '0020%' then '0' || substr(d, 5)
+    when d like '20%' and length(d) = 12 then '0' || substr(d, 3)
+    when length(d) = 10 and d like '1%' then '0' || d
+    else d end
+  from (select regexp_replace(translate(coalesce(p, ''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '\D', '', 'g') as d) x
+$$;
 
 -- one-time e-mail codes (6 digits, hashed, 10 minutes, max 5 attempts)
 create table if not exists otp_codes (
@@ -515,3 +529,51 @@ select * from (values
   'برمجة، شبكات، دعم فني وتطبيقات الحاسب.', 'Programming, networking, technical support and computer applications.', 'Cpu', 2)
 ) v(slug, name_ar, name_en, short_ar, short_en, icon, sort_order)
 where not exists (select 1 from programs) and not exists (select 1 from app_users);
+
+-- phone login: copy existing phones from profiles (first one wins on duplicates), then enforce uniqueness
+update app_users u set phone = x.ph
+from (select distinct on (norm_phone(phone)) id, norm_phone(phone) as ph
+      from profiles where norm_phone(phone) <> '' order by norm_phone(phone), created_at) x
+where u.id = x.id and u.phone is null
+  and not exists (select 1 from app_users o where o.phone = x.ph);
+create unique index if not exists app_users_phone_uq on app_users (phone) where phone is not null;
+
+-- fees: refund policy per installment, equivalence fees per price, certificate type + study mode per student
+alter table installments  add column if not exists refundable text not null default 'refundable';
+alter table program_prices add column if not exists equivalence_prep    numeric(12,2) not null default 0;
+alter table program_prices add column if not exists equivalence_primary numeric(12,2) not null default 0;
+alter table students add column if not exists cert_type  text not null default 'secondary';
+alter table students add column if not exists study_mode text not null default 'regular';
+
+-- the application file a student signs (single row)
+create table if not exists application_form (
+  id         int primary key default 1 check (id = 1),
+  mode       text not null default 'text',          -- text | pdf | docx
+  text_ar    text not null default '',
+  pages      jsonb not null default '[]'::jsonb,    -- [{url, w, h}] page images of an uploaded PDF
+  fields     jsonb not null default '[]'::jsonb,    -- [{key, page, x, y, size}] where each value is printed (percent of the page)
+  docx_path  text,
+  updated_at timestamptz not null default now()
+);
+insert into application_form (id) values (1) on conflict do nothing;
+
+-- ---------------------------------------------------------------- subjects & lectures (per program)
+create table if not exists subjects (
+  id         uuid primary key default gen_random_uuid(),
+  program_id uuid not null references programs(id) on delete cascade,
+  name_ar    text not null,
+  name_en    text,
+  schedule   text,
+  sort_order int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists subjects_program_idx on subjects (program_id, sort_order);
+create table if not exists lectures (
+  id         uuid primary key default gen_random_uuid(),
+  subject_id uuid not null references subjects(id) on delete cascade,
+  title      text not null,
+  youtube_id text not null,
+  sort_order int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists lectures_subject_idx on lectures (subject_id, sort_order);

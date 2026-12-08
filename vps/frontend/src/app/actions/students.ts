@@ -12,6 +12,6 @@ export async function deleteStudent(id: string) {
   return act("student-delete", { id });
 }
 
-export async function createStudentAccount(id: string) {
-  return act("student-account", { id });
+export async function createStudentAccount(id: string, password?: string) {
+  return act("student-account", { id, password })
 }

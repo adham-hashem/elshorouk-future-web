@@ -6,15 +6,29 @@ namespace Elshorouk.Api.Endpoints;
 
 public static class AuthEndpoints
 {
-    /// <summary>Creates the login account row. Throws u.email_exists on duplicates.</summary>
-    public static async Task<Guid> CreateAccount(Db db, NpgsqlTransaction tx, string email, string password)
+    /// <summary>Creates the login account row (phone = login name, e-mail optional, used only for recovery codes).</summary>
+    public static async Task<Guid> CreateAccount(Db db, NpgsqlTransaction tx, string? email, string phone, string password)
     {
+        phone = Phones.Normalize(phone);
+        if (!Phones.Valid(phone)) throw Fail.With("u.bad_phone");
         try
         {
-            return await db.Scalar<Guid>("insert into app_users (email, password_hash) values (@email, @hash) returning id",
-                new { email = email.Trim().ToLowerInvariant(), hash = Tokens.Hash(password) }, tx);
+            return await db.Scalar<Guid>("insert into app_users (email, phone, password_hash) values (@email, @phone, @hash) returning id",
+                new { email = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant(), phone, hash = Tokens.Hash(password) }, tx);
         }
-        catch (PostgresException e) when (e.SqlState == "23505") { throw Fail.With("u.email_exists"); }
+        catch (PostgresException e) when (e.SqlState == "23505")
+        {
+            throw Fail.With(e.ConstraintName?.Contains("phone") == true ? "u.phone_exists" : "u.email_exists");
+        }
+    }
+
+    /// <summary>Finds an account by phone number or (for older accounts) e-mail.</summary>
+    public static Task<JsonObject?> FindUser(Db db, string ident)
+    {
+        ident = ident.Trim();
+        return ident.Contains('@')
+            ? db.Row("select id, email from app_users where email = @v", new { v = ident.ToLowerInvariant() })
+            : db.Row("select id, email from app_users where phone = @v", new { v = Phones.Normalize(ident) });
     }
 
     /// <summary>Generates a one-hour recovery token and emails the link.</summary>
@@ -32,10 +46,13 @@ public static class AuthEndpoints
     }
 
     /// <summary>E-mails a 6-digit one-time code (10 minutes). Silent when the e-mail is unknown or a code was sent in the last minute.</summary>
-    public static async Task SendOtp(Db db, Mailer mail, string email, string purpose)
+    public static async Task SendOtp(Db db, Mailer mail, string ident, string purpose)
     {
-        var uid = await db.Scalar<Guid?>("select id from app_users where email = @e", new { e = email.Trim().ToLowerInvariant() });
-        if (uid is null) return;
+        var user = await FindUser(db, ident);
+        if (user is null) return;
+        var uid = (Guid?)Guid.Parse(user["id"]!.GetValue<string>());
+        var email = user["email"]?.GetValue<string>();
+        if (string.IsNullOrEmpty(email)) return; // no recovery e-mail on this account
         var recent = await db.Scalar<bool>("select exists(select 1 from otp_codes where user_id = @u and purpose = @p and created_at > now() - interval '60 seconds')", new { u = uid, p = purpose });
         if (recent) return;
         var code = System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
@@ -86,9 +103,10 @@ public static class AuthEndpoints
     }
 
     /// <summary>Checks a code (max 5 attempts, single use). Returns the user id or null.</summary>
-    public static async Task<Guid?> CheckOtp(Db db, string email, string purpose, string code)
+    public static async Task<Guid?> CheckOtp(Db db, string ident, string purpose, string code)
     {
-        var uid = await db.Scalar<Guid?>("select id from app_users where email = @e", new { e = email.Trim().ToLowerInvariant() });
+        var user = await FindUser(db, ident);
+        var uid = user is null ? (Guid?)null : Guid.Parse(user["id"]!.GetValue<string>());
         if (uid is null || code.Length != 6) return null;
         // count the attempt first, so guessing is capped even under concurrency
         var row = await db.Row("""
@@ -110,12 +128,13 @@ public static class AuthEndpoints
 
         g.MapPost("/login", (HttpContext ctx, Db db, Tokens tokens) => Web.Open(ctx, async f =>
         {
-            var email = f.T("email").ToLowerInvariant();
+            var ident = (f.S("login") ?? f.T("email")).Trim();
             var password = f.R("password");
-            var u = await db.Row("""
+            var byEmail = ident.Contains('@');
+            var u = await db.Row($"""
                 select u.id, u.password_hash, u.token_version, p.role, p.active
-                from app_users u left join profiles p on p.id = u.id where u.email = @email
-                """, new { email });
+                from app_users u left join profiles p on p.id = u.id where {(byEmail ? "u.email" : "u.phone")} = @v
+                """, new { v = byEmail ? ident.ToLowerInvariant() : Phones.Normalize(ident) });
             if (u is null || !Tokens.Check(u["password_hash"]!.GetValue<string>(), password)) throw Fail.With("a.invalid");
             if (u["active"]?.GetValue<bool>() != true) throw Fail.With("a.inactive");
             var id = Guid.Parse(u["id"]!.GetValue<string>());
@@ -128,8 +147,8 @@ public static class AuthEndpoints
 
         g.MapPost("/forgot", (HttpContext ctx, Db db, Mailer mail) => Web.Open(ctx, async f =>
         {
-            var email = f.T("email");
-            if (email != "") await SendOtp(db, mail, email, "reset");
+            var ident = f.S("login") ?? f.T("email");
+            if (ident != "") await SendOtp(db, mail, ident, "reset");
             return null;
         }, "a.code_sent"));
 
@@ -151,7 +170,7 @@ public static class AuthEndpoints
             var otp = f.S("code");
             if (otp is not null)
             {
-                uid = await CheckOtp(db, f.T("email"), "reset", otp.Trim()) ?? throw Fail.With("a.code_invalid");
+                uid = await CheckOtp(db, f.S("login") ?? f.T("email"), "reset", otp.Trim()) ?? throw Fail.With("a.code_invalid");
             }
             else if (resetToken is not null)
             {
@@ -179,10 +198,12 @@ public static class AuthEndpoints
             if (string.IsNullOrEmpty(secret) || f.R("secret") != secret) throw Fail.With("c.not_allowed");
             if (await db.Scalar<bool>("select exists(select 1 from profiles where role = 'admin')")) throw Fail.With("setup.exists");
             var email = f.T("email").ToLowerInvariant();
+            var phone = Phones.Normalize(f.T("phone"));
             var password = f.R("password");
             var name = f.T("full_name");
             if (password.Length < 8) throw Fail.With("a.weak");
             if (email == "" || name == "") throw Fail.With("c.required");
+            if (!Phones.Valid(phone)) throw Fail.With("u.bad_phone");
 
             // Prove the e-mail is real: step 1 mails a code, step 2 (with the code) creates the admin.
             // When SMTP isn't configured yet there is no way to mail a code, so setup stays possible (the secret still protects it).
@@ -198,8 +219,8 @@ public static class AuthEndpoints
             }
             await db.Tx(async tx =>
             {
-                var id = await CreateAccount(db, tx, email, password);
-                await db.Exec("insert into profiles (id, full_name, email, role) values (@id, @name, @email, 'admin')", new { id, name, email }, tx);
+                var id = await CreateAccount(db, tx, email, phone, password);
+                await db.Exec("insert into profiles (id, full_name, email, phone, role) values (@id, @name, @email, @phone, 'admin')", new { id, name, email, phone }, tx);
                 return id;
             });
             return new { step = "done" };

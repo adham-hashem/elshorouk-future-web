@@ -6,6 +6,7 @@ import { apiOrNull } from "@/lib/api";
 import { pick } from "@/lib/utils";
 import { PageHeader } from "@/components/dashboard-shell";
 import { PriceCard } from "./price-card";
+import { SubjectsCard } from "./subjects-card";
 
 export default async function ProgramPricing({ params }: { params: Promise<{ id: string }> }) {
   await requireStaff("programs.manage");
@@ -13,6 +14,7 @@ export default async function ProgramPricing({ params }: { params: Promise<{ id:
   const { id } = await params;
   const r = await apiOrNull<{ program: any; years: any[]; prices: any[] }>(`/data/programs/${encodeURIComponent(id)}`);
   if (!r) notFound();
+  const subjects = (await apiOrNull<any[]>(`/data/programs/${encodeURIComponent(id)}/subjects`)) ?? [];
   const { program, years, prices } = r;
   return (
     <div>
@@ -35,6 +37,7 @@ export default async function ProgramPricing({ params }: { params: Promise<{ id:
                   key={i.id}
                   programId={id}
                   intake={{ id: i.id, name: pick(i, "name", locale) }}
+                  profileFee={Number(i.profile_fee ?? 0)}
                   price={((prices ?? []) as any[]).find((p) => p.intake_id === i.id) ?? null}
                 />
               ))}
@@ -42,6 +45,7 @@ export default async function ProgramPricing({ params }: { params: Promise<{ id:
           </section>
         ))}
       </div>
+      <SubjectsCard programId={id} subjects={subjects} />
     </div>
   );
 }

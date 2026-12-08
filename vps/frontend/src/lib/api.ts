@@ -22,6 +22,11 @@ async function headers(extra?: Record<string, string>) {
   return h;
 }
 
+/** GET any endpoint (files, downloads) with the current user's session and return the raw Response. */
+export async function apiRaw(path: string): Promise<Response> {
+  return fetch(`${API_URL}/api${path}`, { headers: await headers(), cache: "no-store" });
+}
+
 /** GET a JSON endpoint of the API with the current user's session. */
 export async function api<T = any>(path: string, params?: Record<string, string | number | undefined | null>): Promise<T> {
   let url = `${API_URL}/api${path}`;

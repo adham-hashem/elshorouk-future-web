@@ -95,13 +95,17 @@ public static partial class SetupActions
             var programId = f.Id("program_id");
             var intakeId = f.Id("intake_id");
             var price = Math.Max(0, f.Num("price"));
+            var eqPrep = Math.Max(0, f.Num("equivalence_prep"));
+            var eqPrimary = Math.Max(0, f.Num("equivalence_primary"));
             JsonNode installments;
             try { installments = JsonNode.Parse(f.R("installments") is { Length: > 0 } x ? x : "[]") as JsonArray ?? throw new(); }
             catch { throw Fail.With("c.error"); }
             await db.Exec("""
-                insert into program_prices (program_id, intake_id, price, installments) values (@programId, @intakeId, @price, @inst::jsonb)
-                on conflict (program_id, intake_id) do update set price = excluded.price, installments = excluded.installments
-                """, new { programId, intakeId, price, inst = installments.ToJsonString() });
+                insert into program_prices (program_id, intake_id, price, installments, equivalence_prep, equivalence_primary)
+                values (@programId, @intakeId, @price, @inst::jsonb, @eqPrep, @eqPrimary)
+                on conflict (program_id, intake_id) do update set price = excluded.price, installments = excluded.installments,
+                  equivalence_prep = excluded.equivalence_prep, equivalence_primary = excluded.equivalence_primary
+                """, new { programId, intakeId, price, inst = installments.ToJsonString(), eqPrep, eqPrimary });
             await notify.Log(s, "price.saved", "program", programId.ToString(), details: new { intake_id = intakeId, price });
             return null;
         }, "p.price_saved"));
@@ -264,26 +268,29 @@ public static partial class SetupActions
         g.MapPost("/user-create", (HttpContext ctx, Db db, Notifier notify, Mailer mail, SettingsStore settings) => Web.Act(ctx, async (s, f) =>
         {
             s.Need("users.manage");
-            var email = f.T("email").ToLowerInvariant();
+            var email = f.T("email").ToLowerInvariant();   // optional: only used to recover a forgotten password
+            var phone = Phones.Normalize(f.T("phone"));   // the login name
             var name = f.T("full_name");
             var parsed = await ParseRole(db, f.S("role"), s);
-            if (parsed is null || email == "" || name == "") throw Fail.With("c.required");
+            if (parsed is null || phone == "" || name == "") throw Fail.With("c.required");
+            if (!Phones.Valid(phone)) throw Fail.With("u.bad_phone");
             var (role, roleId) = parsed.Value;
             if (role == "admin" && !s.IsAdmin) throw Fail.With("c.not_allowed"); // only admins can mint admins
             var password = f.R("password");
             var generated = password == "";
+            if (generated && email == "") throw Fail.With("u.need_password"); // nowhere to send a generated password
             if (generated) password = Tokens.RandomPassword();
             if (password.Length < 8) throw Fail.With("a.weak");
             var uid = await db.Tx(async tx =>
             {
-                var uid = await AuthEndpoints.CreateAccount(db, tx, email, password);
+                var uid = await AuthEndpoints.CreateAccount(db, tx, email, phone, password);
                 await db.Exec("insert into profiles (id, full_name, email, phone, role, role_id) values (@uid, @name, @email, @phone, @role, @roleId)",
-                    new { uid, name, email, phone = f.S("phone"), role, roleId }, tx);
+                    new { uid, name, email = email == "" ? null : email, phone, role, roleId }, tx);
                 return uid;
             });
-            mail.Queue(email, $"حسابك على نظام {await settings.NameAr()}", $"مرحبًا {name}",
+            if (email != "") mail.Queue(email, $"حسابك على نظام {await settings.NameAr()}", $"مرحبًا {name}",
                 $"""
-                <p>تم إنشاء حسابك على نظام إدارة المركز.</p><p><b>البريد:</b> <span dir="ltr">{Mailer.Esc(email)}</span>{(generated ? $"<br/><b>كلمة المرور المؤقتة:</b> <span dir=\"ltr\">{Mailer.Esc(password)}</span>" : "")}</p>
+                <p>تم إنشاء حسابك على نظام إدارة المركز.</p><p><b>رقم الدخول (الموبايل):</b> <span dir="ltr">{Mailer.Esc(phone)}</span>{(generated ? $"<br/><b>كلمة المرور المؤقتة:</b> <span dir=\"ltr\">{Mailer.Esc(password)}</span>" : "")}</p>
                 <p style="color:#6b7280;font-size:13px">Your account has been created. Please change your password after signing in.</p>
                 """, ("تسجيل الدخول / Sign in", $"{mail.SiteUrl}/login"));
             await notify.Log(s, "user.created", "user", uid.ToString(), details: new { email, role });
@@ -302,11 +309,18 @@ public static partial class SetupActions
             // Non-admins can neither touch admin accounts nor promote anyone to admin.
             if (!s.IsAdmin && (curRole == "admin" || parsed?.role == "admin")) throw Fail.With("c.not_allowed");
             var setRole = parsed is not null && curRole != "student";
+            var phone = f.S("phone") is { } rawPhone ? Phones.Normalize(rawPhone) : null;
+            if (phone is not null && !Phones.Valid(phone)) throw Fail.With("u.bad_phone");
+            if (phone is not null)
+            {
+                try { await db.Exec("update app_users set phone = @phone where id = @id", new { phone, id }); }
+                catch (PostgresException e) when (e.SqlState == "23505") { throw Fail.With("u.phone_exists"); }
+            }
             await db.Exec($"""
                 update profiles set full_name = @name, phone = @phone, active = @active
                 {(setRole ? ", role = @role, role_id = @roleId" : "")}
                 where id = @id
-                """, new { name = f.T("full_name"), phone = f.S("phone"), active, role = parsed?.role, roleId = parsed?.roleId, id });
+                """, new { name = f.T("full_name"), phone, active, role = parsed?.role, roleId = parsed?.roleId, id });
             // signing out a deactivated user everywhere
             if (!active) await db.Exec("update app_users set token_version = token_version + 1 where id = @id", new { id });
             await notify.Log(s, "user.updated", "user", id.ToString(), details: new { full_name = f.T("full_name"), active, role = parsed?.role });

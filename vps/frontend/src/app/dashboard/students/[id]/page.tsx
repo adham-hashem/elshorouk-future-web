@@ -91,9 +91,10 @@ export default async function StudentProfile({ params, searchParams }: Props) {
           </div>
           <div className="flex flex-wrap gap-2 no-print">
             <Link href={`/dashboard/students/${id}/print`} target="_blank" className="btn-outline btn-sm"><Printer className="size-4" />{t("s.print_profile")}</Link>
+            <Link href={`/dashboard/students/${id}/application-form`} target="_blank" className="btn-outline btn-sm"><Printer className="size-4" />{t("af.print_form")}</Link>
             {s.perms.has("students.edit") && <Link href={`/dashboard/students/${id}/edit`} className="btn-outline btn-sm"><Pencil className="size-4" />{t("c.edit")}</Link>}
             {s.perms.has("students.account") && !student.user_id && (
-              <ActionButton run={createStudentAccount.bind(null, id)} className="btn-outline btn-sm" confirm={student.email ? `${t("s.create_account")} → ${student.email}` : undefined}>
+              <ActionButton run={createStudentAccount.bind(null, id)} className="btn-outline btn-sm" prompt={t("s.account_prompt")}>
                 <KeyRound className="size-4" />{t("s.create_account")}
               </ActionButton>
             )}
@@ -143,6 +144,8 @@ export default async function StudentProfile({ params, searchParams }: Props) {
               <Row k={t("s.gender")} v={student.gender ? t(`s.${student.gender}`) : null} />
               <Row k={t("s.governorate")} v={student.governorate} />
               <Row k={t("s.qualification")} v={student.qualification} />
+              <Row k={t("s.cert_type")} v={t(`s.cert_${student.cert_type ?? "secondary"}`)} />
+              <Row k={t("s.study_mode")} v={t(`s.mode_${student.study_mode ?? "regular"}`)} />
               {opts.fields.filter((f) => !["image", "file"].includes(f.type)).map((f) => (
                 <Row key={f.id} k={pick(f, "label", locale)} v={f.type === "checkbox" ? (student.custom_data?.[f.key] ? t("c.yes") : t("c.no")) : student.custom_data?.[f.key]} />
               ))}
@@ -197,7 +200,7 @@ export default async function StudentProfile({ params, searchParams }: Props) {
           <div className="flex items-center justify-between p-4">
             <h2 className="font-black">{t("e.title")}</h2>
             {s.perms.has("enrollments.manage") && (
-              <EnrollButton studentId={id} programs={opts.programs.map((p) => ({ ...p, active: true }))} intakes={opts.intakes} prices={(prices ?? []) as any[]} defaultIntake={student.intake_id} />
+              <EnrollButton studentId={id} programs={opts.programs.map((p) => ({ ...p, active: true }))} intakes={opts.intakes} prices={(prices ?? []) as any[]} defaultIntake={student.intake_id} certType={student.cert_type} />
             )}
           </div>
           <div className="overflow-x-auto">
@@ -255,7 +258,10 @@ export default async function StudentProfile({ params, searchParams }: Props) {
                     const overdue = i.status !== "paid" && i.due_date && i.due_date < today;
                     return (
                       <tr key={i.id} className={overdue ? "bg-rose-500/5" : ""}>
-                        <td className="font-bold">{pick(i, "name", locale)}</td>
+                        <td className="font-bold">
+                          {pick(i, "name", locale)}
+                          {i.refundable && i.refundable !== "refundable" && <span className="block text-[11px] font-semibold text-amber-600">{t(`f.refund_${i.refundable}`)}</span>}
+                        </td>
                         <td className="text-muted">{i.program}</td>
                         <td className={overdue ? "text-rose-600 font-bold" : ""}>{fmtDate(i.due_date, locale)}</td>
                         <td>{money(i.amount, locale, cur)}</td>

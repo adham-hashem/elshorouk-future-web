@@ -50,8 +50,8 @@ export function LoginForm({ next, error }: { next?: string; error?: string }) {
     <ActionForm action={login} className="space-y-4">
       {error && <p className="rounded-xl bg-rose-500/10 text-rose-600 p-3 text-sm font-semibold">{t("a.link_expired")}</p>}
       <input type="hidden" name="next" value={next ?? ""} />
-      <Field label={t("c.email")}>
-        <input name="email" type="email" required className="input" autoComplete="email" dir="ltr" />
+      <Field label={t("a.phone_login")}>
+        <input name="login" type="tel" inputMode="tel" required className="input" autoComplete="username" dir="ltr" placeholder="01xxxxxxxxx" />
       </Field>
       <Field label={t("c.password")}>
         <input name="password" type="password" required className="input" autoComplete="current-password" dir="ltr" />
@@ -69,11 +69,11 @@ export function LoginForm({ next, error }: { next?: string; error?: string }) {
 export function ForgotForm() {
   const { t } = useI18n();
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [login, setLogin] = useState("");
   return (
-    <ActionForm action={forgotPassword} className="space-y-4" onSuccess={() => router.push(`/reset-password?email=${encodeURIComponent(email.trim())}`)}>
-      <Field label={t("c.email")}>
-        <input name="email" type="email" required className="input" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
+    <ActionForm action={forgotPassword} className="space-y-4" onSuccess={() => router.push(`/reset-password?login=${encodeURIComponent(login.trim())}`)}>
+      <Field label={t("a.phone_login")}>
+        <input name="login" type="tel" inputMode="tel" required className="input" dir="ltr" placeholder="01xxxxxxxxx" value={login} onChange={(e) => setLogin(e.target.value)} />
       </Field>
       <SubmitButton className="w-full py-3">{t("a.send_link")}</SubmitButton>
       <Link href="/login" className="block text-center text-sm font-bold text-primary">
@@ -83,17 +83,17 @@ export function ForgotForm() {
   );
 }
 
-export function ResetForm({ token, email }: { token?: string; email?: string }) {
+export function ResetForm({ token, login }: { token?: string; login?: string }) {
   const { t } = useI18n();
   const router = useRouter();
   return (
     <ActionForm action={updatePassword} className="space-y-4" onSuccess={(r) => router.push(String(r.data ?? "/dashboard"))}>
       {token && <input type="hidden" name="token" value={token} />}
-      {email && (
+      {login && (
         <>
-          <input type="hidden" name="email" value={email} />
+          <input type="hidden" name="login" value={login} />
           <p className="text-sm text-muted">
-            {t("a.code_hint")} <b dir="ltr" className="text-fg">{email}</b>
+            {t("a.code_hint_mail")} · <b dir="ltr" className="text-fg">{login}</b>
           </p>
           <Field label={t("a.code_label")}>
             <input name="code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" autoFocus
@@ -108,7 +108,7 @@ export function ResetForm({ token, email }: { token?: string; email?: string }) 
         <input name="confirm" type="password" minLength={8} required className="input" dir="ltr" autoComplete="new-password" />
       </Field>
       <SubmitButton className="w-full py-3">{t("a.update_password")}</SubmitButton>
-      {email && (
+      {login && (
         <Link href="/forgot-password" className="block text-center text-sm font-bold text-primary">
           {t("a.resend_code")}
         </Link>
@@ -123,7 +123,7 @@ export function SetupForm() {
   const [codeSent, setCodeSent] = useState(false);
   // React clears an uncontrolled <form> after every action, which would wipe the secret / e-mail / password
   // before step 2 — so the values live in state and are posted through hidden inputs.
-  const [v, setV] = useState({ secret: "", full_name: "", email: "", password: "" });
+  const [v, setV] = useState({ secret: "", full_name: "", phone: "", email: "", password: "" });
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV((p) => ({ ...p, [k]: e.target.value }));
   return (
     <ActionForm
@@ -141,7 +141,10 @@ export function SetupForm() {
       <Field label={t("u.full_name")}>
         <input required className="input" value={v.full_name} onChange={set("full_name")} readOnly={codeSent} />
       </Field>
-      <Field label={t("c.email")}>
+      <Field label={t("a.phone_login")}>
+        <input type="tel" inputMode="tel" required className="input" dir="ltr" value={v.phone} onChange={set("phone")} readOnly={codeSent} placeholder="01xxxxxxxxx" />
+      </Field>
+      <Field label={t("a.recovery_email")}>
         <input type="email" required className="input" dir="ltr" value={v.email} onChange={set("email")} readOnly={codeSent} />
       </Field>
       <Field label={t("c.password")}>

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Dapper;
+using Npgsql;
 using Elshorouk.Api.Core;
 
 namespace Elshorouk.Api.Endpoints;
@@ -66,6 +67,8 @@ public static class StudentActions
                 ["email"] = f.S("email")?.ToLowerInvariant(),
                 ["address"] = f.S("address"),
                 ["qualification"] = f.S("qualification"),
+                ["cert_type"] = f.S("cert_type") is "secondary" or "preparatory" or "primary" or "other" ? f.S("cert_type") : "secondary",
+                ["study_mode"] = f.S("study_mode") == "distance" ? "distance" : "regular",
                 ["intake_id"] = f.OptId("intake_id")?.ToString(),
                 ["notes"] = f.S("notes"),
                 ["custom_data"] = (await ReadCustom(db, f, existingCustom)).ToJsonString(),
@@ -92,6 +95,15 @@ public static class StudentActions
             Guid studentId;
             if (id is not null)
             {
+                // keep the student's login phone in step with the file
+                var newPhone = Phones.Normalize((string)row["phone"]!);
+                if (Phones.Valid(newPhone))
+                    try
+                    {
+                        await db.Exec("update app_users set phone = @p where id = (select user_id from students where id = @id) and phone is distinct from @p", new { p = newPhone, id });
+                        await db.Exec("update profiles set phone = @p where student_id = @id", new { p = newPhone, id });
+                    }
+                    catch (PostgresException e) when (e.SqlState == "23505") { throw Fail.With("u.phone_exists"); }
                 dp.Add("id", id);
                 await db.Exec($"update students set {string.Join(", ", row.Keys.Select(k => $"{k} = @{k}{Cast(k)}"))} where id = @id", dp);
                 studentId = id.Value;
@@ -121,8 +133,8 @@ public static class StudentActions
                 var has = await db.Scalar<bool>("select exists(select 1 from installments where student_id = @sid and kind = 'profile_fee')", new { sid = studentId });
                 if (fee > 0 && !has)
                     await db.Exec("""
-                        insert into installments (student_id, kind, seq, name_ar, name_en, amount, due_date)
-                        values (@sid, 'profile_fee', 0, 'رسوم فتح ملف', 'Profile opening fee', @fee, current_date)
+                        insert into installments (student_id, kind, seq, name_ar, name_en, amount, due_date, refundable)
+                        values (@sid, 'profile_fee', 0, 'رسوم فتح ملف', 'Profile opening fee', @fee, current_date, 'non_after_file')
                         """, new { sid = studentId, fee });
             }
             return studentId;
@@ -149,22 +161,26 @@ public static class StudentActions
             var id = f.Id("id");
             var st = await db.Row("select * from students where id = @id", new { id }) ?? throw Fail.With("c.error");
             var email = st["email"]?.GetValue<string>();
-            if (string.IsNullOrEmpty(email)) throw Fail.With("s.need_email");
             if (st["user_id"] is not null) return null;
-            var password = Tokens.RandomPassword();
+            // the student signs in with the phone number; the password is either typed by staff or generated and e-mailed
+            var typed = f.R("password");
+            if (typed != "" && typed.Length < 8) throw Fail.With("a.weak");
+            if (typed == "" && string.IsNullOrEmpty(email)) throw Fail.With("u.need_password");
+            var password = typed != "" ? typed : Tokens.RandomPassword();
+            var phone = Phones.Normalize(st["phone"]?.GetValue<string>());
             var name = st["full_name_ar"]!.GetValue<string>();
             await db.Tx(async tx =>
             {
-                var uid = await AuthEndpoints.CreateAccount(db, tx, email, password);
+                var uid = await AuthEndpoints.CreateAccount(db, tx, email, phone, password);
                 await db.Exec("insert into profiles (id, full_name, email, phone, role, student_id) values (@uid, @name, @email, @phone, 'student', @id)",
-                    new { uid, name, email, phone = st["phone"]?.GetValue<string>(), id }, tx);
+                    new { uid, name, email, phone, id }, tx);
                 await db.Exec("update students set user_id = @uid where id = @id", new { uid, id }, tx);
                 return uid;
             });
-            mail.Queue(email, $"حسابك على بوابة الطلاب | {await settings.NameAr()}", $"مرحبًا {name}",
+            if (!string.IsNullOrEmpty(email) && typed == "") mail.Queue(email, $"حسابك على بوابة الطلاب | {await settings.NameAr()}", $"مرحبًا {name}",
                 $"""
                 <p>تم إنشاء حسابك على بوابة الطلاب لمتابعة برامجك ومستحقاتك.</p>
-                <p><b>البريد:</b> <span dir="ltr">{Mailer.Esc(email)}</span><br/><b>كلمة المرور المؤقتة:</b> <span dir="ltr">{Mailer.Esc(password)}</span></p>
+                <p><b>رقم الدخول (الموبايل):</b> <span dir="ltr">{Mailer.Esc(phone)}</span><br/><b>كلمة المرور المؤقتة:</b> <span dir="ltr">{Mailer.Esc(password)}</span></p>
                 <p style="color:#6b7280;font-size:13px">Your student portal account has been created. Please change your password after signing in.</p>
                 """, ("تسجيل الدخول / Sign in", $"{mail.SiteUrl}/login"));
             await notify.Log(s, "student.account_created", "student", id.ToString(), id, summary: "إنشاء حساب بوابة");

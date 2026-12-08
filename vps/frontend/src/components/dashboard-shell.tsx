@@ -4,13 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, Users, Inbox, Bell, Receipt, FileCheck2, Wallet, GraduationCap, CalendarRange, ListPlus,
-  ShieldCheck, Settings, History, Menu, X, LogOut, Globe, UserCircle,
+  ShieldCheck, Settings, History, Menu, X, LogOut, Globe, UserCircle, FileText,
 } from "lucide-react";
 import { useI18n } from "./providers";
 import { LangToggle, NotificationBell, ThemeToggle } from "./header-controls";
 import { cn } from "@/lib/utils";
 
-const ICONS = { LayoutDashboard, Users, Inbox, Bell, Receipt, FileCheck2, Wallet, GraduationCap, CalendarRange, ListPlus, ShieldCheck, Settings, History };
+const ICONS = { LayoutDashboard, Users, Inbox, Bell, Receipt, FileCheck2, Wallet, GraduationCap, CalendarRange, ListPlus, ShieldCheck, Settings, History, FileText };
 
 export type NavEntry = { href: string; label: string; icon: keyof typeof ICONS; badge?: number; group: string };
 

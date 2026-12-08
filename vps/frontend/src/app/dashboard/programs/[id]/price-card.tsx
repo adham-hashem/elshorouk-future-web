@@ -6,10 +6,12 @@ import { useI18n } from "@/components/providers";
 import { savePrice, deletePrice } from "@/app/actions/setup";
 import { money } from "@/lib/utils";
 
-export function PriceCard({ programId, intake, price }: { programId: string; intake: { id: string; name: string }; price: any | null }) {
+export function PriceCard({ programId, intake, price, profileFee = 0 }: { programId: string; intake: { id: string; name: string }; price: any | null; profileFee?: number }) {
   const { t, locale, currency } = useI18n();
   const [amount, setAmount] = useState<number>(Number(price?.price ?? 0));
   const [rows, setRows] = useState<PlanRow[]>(price?.installments ?? []);
+  const [eqPrep, setEqPrep] = useState<number>(Number(price?.equivalence_prep ?? 0));
+  const [eqPrimary, setEqPrimary] = useState<number>(Number(price?.equivalence_primary ?? 0));
   return (
     <div className={`card p-4 ${price ? "" : "border-dashed"}`}>
       <div className="flex items-center justify-between mb-3">
@@ -23,6 +25,19 @@ export function PriceCard({ programId, intake, price }: { programId: string; int
         <Field label={t("p.price")}>
           <input name="price" type="number" min={0} step="0.01" value={amount} onChange={(e) => setAmount(Number(e.target.value))} className="input" />
         </Field>
+        {profileFee > 0 && (
+          <p className="text-xs text-muted -mt-1">
+            + {t("s.profile_fee")}: {money(profileFee, locale, currency)} = <b>{money(amount + profileFee, locale, currency)}</b> ({t("p.profile_fee_total")})
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t("p.equiv_prep")}>
+            <input name="equivalence_prep" type="number" min={0} step="0.01" value={eqPrep} onChange={(e) => setEqPrep(Number(e.target.value))} className="input" />
+          </Field>
+          <Field label={t("p.equiv_primary")}>
+            <input name="equivalence_primary" type="number" min={0} step="0.01" value={eqPrimary} onChange={(e) => setEqPrimary(Number(e.target.value))} className="input" />
+          </Field>
+        </div>
         <div>
           <p className="label">{t("e.installments")}</p>
           <PlanEditor rows={rows} setRows={setRows} total={amount} />
