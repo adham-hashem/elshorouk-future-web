@@ -1,0 +1,88 @@
+ ⚠ Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of D:\New folder\PROGRAMMING\ASP.Net Projects\elshorouk_future\package-lock.json as the root directory.
+ To silence this warning, set `outputFileTracingRoot` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/output#caveats for more information.
+ Detected additional lockfiles: 
+   * D:\New folder\PROGRAMMING\ASP.Net Projects\elshorouk_future\vps\frontend\package-lock.json
+
+   ▲ Next.js 15.5.29
+   - Local:        http://localhost:3000
+   - Network:      http://192.168.23.1:3000
+   - Experiments (use with caution):
+     · staleTimes
+     · serverActions
+
+ ✓ Starting...
+ ✓ Ready in 13.1s
+ ○ Compiling /login ...
+ ✓ Compiled /login in 38.1s (949 modules)
+settings load failed: [TypeError: fetch failed] {
+  [cause]: [AggregateError: ] { code: 'ECONNREFUSED' }
+}
+ GET /login 200 in 39269ms
+ ○ Compiling /setup ...
+ ✓ Compiled /setup in 1305ms (932 modules)
+ GET /setup 200 in 2028ms
+ POST /setup 200 in 693ms
+ ✓ Compiled /login in 445ms (623 modules)
+ GET /login 200 in 852ms
+ GET /login 200 in 67ms
+ ○ Compiling /middleware ...
+ ✓ Compiled /middleware in 1259ms (115 modules)
+ ○ Compiling /dashboard ...
+ ✓ Compiled /dashboard in 1897ms (988 modules)
+ GET /dashboard 200 in 2527ms
+ POST /login 303 in 5045ms
+ POST /dashboard 200 in 392ms
+ POST /dashboard 200 in 148ms
+ ○ Compiling /dashboard/programs/[id] ...
+ ✓ Compiled /dashboard/programs/[id] in 1081ms (1025 modules)
+ GET /dashboard/programs/884976a0-20e7-415f-8d77-bc3c2fdb4485 200 in 3058ms
+ POST /dashboard/programs/884976a0-20e7-415f-8d77-bc3c2fdb4485 200 in 126ms
+ POST /dashboard/programs/884976a0-20e7-415f-8d77-bc3c2fdb4485 200 in 415ms
+ GET /dashboard/programs/884976a0-20e7-415f-8d77-bc3c2fdb4485 200 in 167ms
+ POST /dashboard/programs/884976a0-20e7-415f-8d77-bc3c2fdb4485 200 in 615ms
+ GET /dashboard/programs/884976a0-20e7-415f-8d77-bc3c2fdb4485 200 in 165ms
+ POST /dashboard/programs/884976a0-20e7-415f-8d77-bc3c2fdb4485 200 in 56ms
+ ○ Compiling /dashboard/application-form ...
+ ✓ Compiled /dashboard/application-form in 2s (1052 modules)
+ GET /dashboard/application-form 200 in 2952ms
+ POST /dashboard/application-form 200 in 118ms
+ POST /dashboard/application-form 200 in 503ms
+ GET /dashboard/application-form 200 in 149ms
+ ○ Compiling /dashboard/students/[id]/application-form ...
+ ✓ Compiled /dashboard/students/[id]/application-form in 1521ms (1080 modules)
+ GET /dashboard/application-form 200 in 154ms
+ GET /dashboard/students/a7b5e6c4-e2c9-4947-a3d2-909f86d0401f/application-form 200 in 3541ms
+ POST /dashboard/students/a7b5e6c4-e2c9-4947-a3d2-909f86d0401f/application-form 200 in 164ms
+ POST /dashboard/students/a7b5e6c4-e2c9-4947-a3d2-909f86d0401f/application-form 200 in 94ms
+ ○ Compiling /dashboard/students/[id] ...
+ ✓ Compiled /dashboard/students/[id] in 1517ms (1090 modules)
+ GET /dashboard/students/a7b5e6c4-e2c9-4947-a3d2-909f86d0401f 200 in 3473ms
+ POST /dashboard/students/a7b5e6c4-e2c9-4947-a3d2-909f86d0401f 200 in 185ms
+ ○ Compiling /auth/signout ...
+ ✓ Compiled /auth/signout in 849ms (1085 modules)
+ POST /auth/signout 303 in 1196ms
+ ✓ Compiled /login in 495ms (754 modules)
+ GET /login 200 in 1195ms
+ ○ Compiling /portal ...
+ ✓ Compiled /portal in 1588ms (1113 modules)
+ GET /portal 200 in 2028ms
+ POST /login 303 in 2530ms
+ POST /portal 200 in 138ms
+ POST /portal 200 in 68ms
+ ○ Compiling /portal/lectures ...
+ ✓ Compiled /portal/lectures in 962ms (1121 modules)
+ GET /portal/lectures 200 in 1490ms
+ POST /portal/lectures 200 in 90ms
+ ✓ Compiled in 1423ms (1104 modules)
+ ⚠ Fast Refresh had to perform a full reload. Read more: https://nextjs.org/docs/messages/fast-refresh-reload
+ GET /portal/lectures 200 in 395ms
+ GET /portal/lectures 200 in 433ms
+ POST /portal/lectures 200 in 83ms
+ POST /portal/lectures 200 in 51ms
+ POST /portal/lectures 200 in 61ms
+ POST /portal/lectures 200 in 58ms
+ POST /portal/lectures 200 in 59ms
+ POST /portal/lectures 200 in 44ms
+ POST /portal/lectures 200 in 58ms

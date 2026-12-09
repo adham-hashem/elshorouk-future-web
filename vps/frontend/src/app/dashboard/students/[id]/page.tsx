@@ -8,7 +8,7 @@ import { ageFrom, cn, fmtDate, money, pick } from "@/lib/utils";
 import { StatusBadge } from "@/components/badges";
 import { ActionButton } from "@/components/ui";
 import { EnrollButton, InstallmentForm, OrderButton, RecordPaymentButton, ConfirmOrderButton } from "@/components/finance-forms";
-import { createStudentAccount, deleteStudent } from "@/app/actions/students";
+import { createStudentAccount, deleteStudent, setStudentPassword } from "@/app/actions/students";
 import { cancelOrder, deleteInstallment, setEnrollmentStatus } from "@/app/actions/finance";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> };
@@ -96,6 +96,11 @@ export default async function StudentProfile({ params, searchParams }: Props) {
             {s.perms.has("students.account") && !student.user_id && (
               <ActionButton run={createStudentAccount.bind(null, id)} className="btn-outline btn-sm" prompt={t("s.account_prompt")}>
                 <KeyRound className="size-4" />{t("s.create_account")}
+              </ActionButton>
+            )}
+            {s.perms.has("students.account") && student.user_id && (
+              <ActionButton run={setStudentPassword.bind(null, id)} className="btn-outline btn-sm" prompt={t("u.set_password_prompt")}>
+                <KeyRound className="size-4" />{t("u.set_password")}
               </ActionButton>
             )}
             {s.perms.has("students.delete") && (

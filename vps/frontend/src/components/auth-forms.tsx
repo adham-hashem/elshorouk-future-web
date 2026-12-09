@@ -75,6 +75,7 @@ export function ForgotForm() {
       <Field label={t("a.phone_login")}>
         <input name="login" type="tel" inputMode="tel" required className="input" dir="ltr" placeholder="01xxxxxxxxx" value={login} onChange={(e) => setLogin(e.target.value)} />
       </Field>
+      <p className="text-xs text-muted">{t("a.no_mail_hint")}</p>
       <SubmitButton className="w-full py-3">{t("a.send_link")}</SubmitButton>
       <Link href="/login" className="block text-center text-sm font-bold text-primary">
         {t("a.back_login")}

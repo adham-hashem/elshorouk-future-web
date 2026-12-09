@@ -15,3 +15,7 @@ export async function deleteStudent(id: string) {
 export async function createStudentAccount(id: string, password?: string) {
   return act("student-account", { id, password })
 }
+
+export async function setStudentPassword(studentId: string, password?: string) {
+  return act("user-set-password", { student_id: studentId, password: password ?? "" });
+}

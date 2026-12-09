@@ -349,6 +349,28 @@ public static partial class SetupActions
             await AuthEndpoints.SendResetLink(db, mail, email);
             return null;
         }, "u.reset_sent"));
+
+        // Staff sets a new password directly: the way back in for accounts that have no recovery e-mail.
+        g.MapPost("/user-set-password", (HttpContext ctx, Db db) => Web.Act(ctx, async (s, f) =>
+        {
+            var password = f.R("password");
+            if (password.Length < 8) throw Fail.With("a.weak");
+            Guid uid;
+            if (f.OptId("student_id") is { } sid)
+            {
+                s.Need("students.account");
+                uid = await db.Scalar<Guid?>("select user_id from students where id = @sid", new { sid }) ?? throw Fail.With("c.error");
+            }
+            else
+            {
+                s.Need("users.manage");
+                uid = f.Id("user_id");
+                var role = await db.Scalar<string>("select role from profiles where id = @uid", new { uid }) ?? throw Fail.With("c.error");
+                if (role == "admin" && !s.IsAdmin) throw Fail.With("c.not_allowed");
+            }
+            await db.Exec("update app_users set password_hash = @h, token_version = token_version + 1 where id = @uid", new { h = Tokens.Hash(password), uid });
+            return null;
+        }, "u.password_set"));
     }
 }
 

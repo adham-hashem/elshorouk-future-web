@@ -9,7 +9,7 @@ import { ActionButton } from "@/components/ui";
 import { StatusBadge } from "@/components/badges";
 import { Pagination } from "@/components/pagination";
 import { UserForm, PermissionsEditor, RoleForm } from "./forms";
-import { deleteUser, sendUserReset, deleteRole } from "@/app/actions/setup";
+import { deleteUser, sendUserReset, setUserPassword, deleteRole } from "@/app/actions/setup";
 
 const SIZE = 30;
 
@@ -100,6 +100,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                           <div className="flex">
                             <UserForm user={u} isAdmin={isAdmin} customRoles={assignable} />
                             {u.email && <ActionButton run={sendUserReset.bind(null, u.email)} title={t("u.send_reset")} className="btn-ghost btn-sm"><KeyRound className="size-4" /></ActionButton>}
+                            <ActionButton run={setUserPassword.bind(null, u.id)} prompt={t("u.set_password_prompt")} title={t("u.set_password")} className="btn-ghost btn-sm"><KeyRound className="size-4 text-amber-600" /></ActionButton>
                             {u.id !== s.user.id && <ActionButton run={deleteUser.bind(null, u.id)} confirm={t("c.confirm_delete")} className="btn-ghost btn-sm text-rose-600"><Trash2 className="size-4" /></ActionButton>}
                           </div>
                         )}

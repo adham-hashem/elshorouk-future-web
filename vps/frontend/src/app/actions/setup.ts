@@ -75,6 +75,10 @@ export async function sendUserReset(email: string) {
   return act("user-reset", { email });
 }
 
+export async function setUserPassword(userId: string, password?: string) {
+  return act("user-set-password", { user_id: userId, password: password ?? "" });
+}
+
 // ------------------------------------------------------------------ applications
 export async function setApplicationStatus(id: string, status: string) {
   return act("application-status", { id, status });
